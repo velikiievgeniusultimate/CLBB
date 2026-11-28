@@ -116,7 +116,8 @@ def desktop_close_requested(account, launch):
         with (logs / f"qemu-launch-{start}-{pid}" / "runtime.log").open("rb") as log:
             log.seek(max(0, log.seek(0, os.SEEK_END) - 4096))
             marker = b"[CLBB_EXIT] desktop_close"
-            return any(line.lstrip(b"\0") in (marker, b"[CLBB_EXIT] update_requested") for line in log.read().splitlines())
+            markers = (marker, b"[CLBB_EXIT] update_requested") if MANAGED else (marker,)
+            return any(line.lstrip(b"\0") in markers for line in log.read().splitlines())
     except (OSError, ValueError, TypeError, KeyError):
         return False
 
