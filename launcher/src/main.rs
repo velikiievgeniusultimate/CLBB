@@ -63,7 +63,8 @@ fn launch(failure_scope: &mut Option<launch_scope::Context>) -> io::Result<()> {
     }
     }
     let mut command = Command::new(root.join("run-mlbb.sh"));
-    command.current_dir(&root).args(env::args_os().skip(1)).env("GDK_BACKEND", "x11").env("CLBB_NATIVE_LOCK_HELD","1");
+    // Guest crash dumps and relative diagnostics belong to this launch.
+    command.current_dir(&run).args(env::args_os().skip(1)).env("GDK_BACKEND", "x11").env("CLBB_NATIVE_LOCK_HELD","1");
     if env::var_os("DISPLAY").is_none() { return Err(io::Error::other("X11 or XWayland DISPLAY is required")); }
     for (name, _) in env::vars_os() {
         let text = name.to_string_lossy();

@@ -179,6 +179,7 @@ def main():
             (stage/'distribution/art-key').write_text(key)
             files['distribution/art-key'] = {'type':'file','sha256':hashlib.sha256(key.encode()).hexdigest()}
         info={'schema':1,'source_commit':revision(),'version':tag,'platform':'linux-x86_64','min_glibc':'.'.join(map(str,maximum)),
+              'features':{'native_desktop_activation':True},
               'arch_dependencies':dependencies,'game_included':False,'source_asset':source.name,
               'files':files}
         (stage/'release.json').write_text(json.dumps(info,indent=2)+'\n')

@@ -51,6 +51,23 @@ class ReleaseWorkflowTests(unittest.TestCase):
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     with self.assertRaisesRegex(ValueError,'Close CLBB'):workflow.use_local(p/'unused')
 
+ def test_account_activation_matches_selected_runtime_on_downgrade_and_upgrade(self):
+  with tempfile.TemporaryDirectory() as temp:
+   root = Path(temp)
+   old, new = root/'legacy', root/'beta'
+   old.mkdir()
+   new.mkdir()
+   (new/'release.json').write_text(json.dumps({'features': {'native_desktop_activation': True}}))
+   wrapper = root/'.clbb-local-launch'
+   with patch.object(workflow, 'ROOT', root):
+    workflow.write_local_launcher(wrapper, old)
+    legacy = f'if [ "${{CLBB_ACCOUNT_BYPASS:-0}}" != 1 ]; then exec python3 "{root}/tools/accounts.py" desktop; fi'
+    wrapper.write_text(wrapper.read_text().replace('set -eu\n', 'set -eu\n'+legacy+'\n'))
+    for target, native in [(new, True), (old, False), (new, True)]:
+     workflow.write_local_launcher(wrapper, target)
+     self.assertEqual('--workbench-desktop' in wrapper.read_text(), native)
+     self.assertEqual('exec python3' in wrapper.read_text(), not native)
+
  def test_switching_the_runtime_preserves_the_shortcuts_account_and_network_policy(self):
   with tempfile.TemporaryDirectory() as directory:
    root = Path(directory)
