@@ -3873,7 +3873,7 @@ index 4fe0d85..9ee831e 100644
  
  	public ConfigurationInfo getDeviceConfigurationInfo() {
 diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
-index ee1870f..c005c1d 100644
+index ee1870f..64e06a1 100644
 --- a/src/api-impl/android/app/ContextImpl.java
 +++ b/src/api-impl/android/app/ContextImpl.java
 @@ -313,7 +313,7 @@ public final class ContextImpl extends Context {
@@ -3903,7 +3903,23 @@ index ee1870f..c005c1d 100644
  				if (intent.getData().getScheme().equals("content")) {
  					try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(intent.getData(), "r")) {
  						if (fd != null) {
-@@ -381,6 +381,21 @@ public final class ContextImpl extends Context {
+@@ -377,10 +377,37 @@ public final class ContextImpl extends Context {
+ 				}
+ 			}
+ 		}
++		// In MLBB's two-activity protocol the same launcher receives both MAIN_KILL
++		// and UNITY_RESTART. Starting another Unity engine here crashes the guest.
++		if (intent.getComponent() != null && atl_loaded_app.getNativeWindow() != 0 &&
++		    "com.mobile.legends".equals(intent.getComponent().getPackageName()) &&
++		    "com.moba.unityplugin.MobaGameMainActivityWithExtractor".equals(className) &&
++		    "1".equals(System.getenv("CLBB_SUPERVISED_RESTART"))) {
++			int command = intent.getIntExtra("__ACTIVITY_TAG_", -1);
++			if (command == 600 || command == 3000) {
++				System.exit(command == 600 ? 0 : 75);
++				return;
++			}
++		}
+ 		if (className == null) {
  			Slog.w(TAG, "startActivity: intent could not be handled.");
  			return;
  		}
