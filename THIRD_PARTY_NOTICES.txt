@@ -253,7 +253,7 @@ wolfssl
 Scope / Область: pinned upstream source checkout; per-file terms retained
 License / Лицензия: See original file-level terms; review pending
 Upstream / Источник: https://github.com/wolfSSL/wolfssl.git
-Revision / Ревизия: decea12e223869c8f8f3ab5a53dc90b69f436eb2
+Revision / Ревизия: 3c5eead44904df64e6a5a1f4ebdce377d35a849a
 License/notice text / Текст: legal/third-party/source/wolfssl/AUTHORS
 License/notice text / Текст: legal/third-party/source/wolfssl/COPYING
 License/notice text / Текст: legal/third-party/source/wolfssl/debian/copyright
@@ -262,7 +262,7 @@ zlib
 Scope / Область: pinned upstream source checkout; per-file terms retained
 License / Лицензия: See original file-level terms; review pending
 Upstream / Источник: https://github.com/madler/zlib.git
-Revision / Ревизия: 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+Revision / Ревизия: 99623ef7097352da7993ba614161fd6a311e046e
 License/notice text / Текст: legal/third-party/source/zlib/LICENSE
 License/notice text / Текст: legal/third-party/source/zlib/contrib/dotzlib/LICENSE_1_0.txt
 

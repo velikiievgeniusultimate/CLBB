@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -30,6 +31,21 @@ def copy(source,target):
         for child in sorted(source.iterdir()):copy(child,target/child.name)
     else:
         target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,target)
+
+def normalize_runtime_jar(path):
+    # The unsigned CLBB/ART jars are produced by several JDK and Android zip
+    # writers. Identify entries by name and keep their original bytecode and
+    # compression method, with the manifest first for streaming JAR readers.
+    temporary = path.with_suffix('.canonical')
+    with zipfile.ZipFile(path) as source, zipfile.ZipFile(temporary, 'w') as dest:
+        entries = sorted(source.infolist(), key=lambda entry: (
+            entry.filename != 'META-INF/', entry.filename != 'META-INF/MANIFEST.MF', entry.filename))
+        for entry in entries:
+            info = zipfile.ZipInfo(entry.filename, date_time=(2000, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = (0o40755 if entry.is_dir() else 0o100644) << 16
+            dest.writestr(info, source.read(entry), compress_type=entry.compress_type)
+    temporary.replace(path)
 
 def file_manifest(root):
     files={}
@@ -139,6 +155,8 @@ def main():
             if child.name not in {'system','etc','vendor'}:copy(child,target/child.name)
         mapper=ROOT/'mapper/runtime/target/x86_64-unknown-linux-gnu/release/libclbb_mapper.so'
         shutil.copy2(mapper,stage/'prefix/lib/libclbb_mapper.so')
+        for jar in sorted((stage/'prefix/lib/java/dex').glob('*/*.jar')):
+            normalize_runtime_jar(jar)
         maximum=(2,17)
         for p in sorted(stage.rglob('*')):
             if p.is_symlink()or not p.is_file():continue

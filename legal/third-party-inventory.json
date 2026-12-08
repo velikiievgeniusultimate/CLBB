@@ -858,8 +858,8 @@
       "name": "wolfssl",
       "scope": "pinned upstream source checkout; per-file terms retained",
       "url": "https://github.com/wolfSSL/wolfssl.git",
-      "pinned_revision": "decea12e223869c8f8f3ab5a53dc90b69f436eb2",
-      "checked_out_revision": "decea12e223869c8f8f3ab5a53dc90b69f436eb2",
+      "pinned_revision": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+      "checked_out_revision": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
       "license_expression": null,
       "license_files": [
         {
@@ -880,13 +880,13 @@
       "name": "zlib",
       "scope": "pinned upstream source checkout; per-file terms retained",
       "url": "https://github.com/madler/zlib.git",
-      "pinned_revision": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
-      "checked_out_revision": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+      "pinned_revision": "99623ef7097352da7993ba614161fd6a311e046e",
+      "checked_out_revision": "99623ef7097352da7993ba614161fd6a311e046e",
       "license_expression": null,
       "license_files": [
         {
           "path": "legal/third-party/source/zlib/LICENSE",
-          "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243"
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
         },
         {
           "path": "legal/third-party/source/zlib/contrib/dotzlib/LICENSE_1_0.txt",

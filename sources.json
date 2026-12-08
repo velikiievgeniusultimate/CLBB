@@ -8,7 +8,7 @@
     "remote": "https://gitlab.com/android_translation_layer/android_translation_layer.git"
   },
   "zlib": {
-    "commit": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+    "commit": "99623ef7097352da7993ba614161fd6a311e046e",
     "remote": "https://github.com/madler/zlib.git"
   },
   "libglvnd": {
@@ -16,7 +16,7 @@
     "remote": "https://github.com/NVIDIA/libglvnd.git"
   },
   "wolfssl": {
-    "commit": "decea12e223869c8f8f3ab5a53dc90b69f436eb2",
+    "commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
     "remote": "https://github.com/wolfSSL/wolfssl.git"
   },
   "libopensles-standalone": {
