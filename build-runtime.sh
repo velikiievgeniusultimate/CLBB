@@ -183,14 +183,29 @@ CLBB_LOCAL_PROFILE="$(XDG_CACHE_HOME="$CLBB_BUILD_CACHE_HOME" python3 "$CLBB_BUI
 if [[ -n "$CLBB_LOCAL_PROFILE" && "$CLBB_LOCAL_PROFILE" != *[[:space:]]* ]]; then
     CLBB_HOST_QEMU_OPT+=" -fprofile-use=$CLBB_LOCAL_PROFILE -fprofile-correction -Wno-missing-profile"
 fi
+# GCC's line-location checksum includes the absolute source name. It still
+# uses matching control-flow counts after relocation. Reject all other profile
+# mismatches, including messages from the LTO link, even in a source archive.
+if [[ -n "$CLBB_LOCAL_PROFILE" && -f "$CLBB_BUILD_ROOT/SOURCE_RELEASE" ]]; then
+    CLBB_HOST_QEMU_OPT+=" -Wno-error=coverage-mismatch"
+fi
+CLBB_QEMU_BUILD_LOG=$(mktemp)
+trap 'rm -f -- "$CLBB_QEMU_BUILD_LOG"' EXIT
 # The upstream Makefile concatenates PREFIX and LIBDIR: the slash is required.
-make -C "$CLBB_NB_DIR" -j "$CLBB_BUILD_JOBS" \
+LC_ALL=C make -C "$CLBB_NB_DIR" -j "$CLBB_BUILD_JOBS" \
     PREFIX="$CLBB_ATL_PREFIX/" LIBDIR=lib CLBB_NATIVE_BRIDGE_DNS=1 \
     NB_QEMU_OPT="$CLBB_HOST_QEMU_OPT" \
     NB_BRIDGE_OPT='-O2 -fno-strict-aliasing -fno-omit-frame-pointer' \
     NB_GUEST_OPT='-O2 -fno-strict-aliasing' \
     BIONIC_OPT='-O2 -fno-strict-aliasing -fno-builtin -mno-outline-atomics' \
-    NB_BRIDGE_LOG_NDEBUG=1 default
+    NB_BRIDGE_LOG_NDEBUG=1 default 2>&1 | tee "$CLBB_QEMU_BUILD_LOG" | awk '!/source locations for function .* have changed, the profile data may be out of date/'
+if awk '/warning:.*\[-Wcoverage-mismatch\]/ && !/source locations for function .* have changed, the profile data may be out of date/ {bad=1} END {exit !bad}' "$CLBB_QEMU_BUILD_LOG"; then
+    echo "GCC rejected the QEMU control-flow profile" >&2
+    exit 1
+fi
+rm -f -- "$CLBB_QEMU_BUILD_LOG"
+trap - EXIT
+
 check_runtime_idle
 make -C "$CLBB_NB_DIR" PREFIX="$CLBB_ATL_PREFIX/" LIBDIR=lib \
     INSTALL_PREFIX="$CLBB_ATL_PREFIX/" install

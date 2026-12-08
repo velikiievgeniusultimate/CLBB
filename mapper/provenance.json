@@ -36,23 +36,23 @@
       "license_expression": "MIT OR Apache-2.0"
     },
     {
-      "name": "ryu",
-      "version": "1.0.20",
-      "license_expression": "Apache-2.0 OR BSL-1.0"
+      "name": "serde",
+      "version": "1.0.228",
+      "license_expression": "MIT OR Apache-2.0"
     },
     {
-      "name": "serde",
-      "version": "1.0.219",
+      "name": "serde_core",
+      "version": "1.0.228",
       "license_expression": "MIT OR Apache-2.0"
     },
     {
       "name": "serde_derive",
-      "version": "1.0.219",
+      "version": "1.0.228",
       "license_expression": "MIT OR Apache-2.0"
     },
     {
       "name": "serde_json",
-      "version": "1.0.140",
+      "version": "1.0.157",
       "license_expression": "MIT OR Apache-2.0"
     },
     {
@@ -64,6 +64,11 @@
       "name": "unicode-ident",
       "version": "1.0.18",
       "license_expression": "(MIT OR Apache-2.0) AND Unicode-3.0"
+    },
+    {
+      "name": "zmij",
+      "version": "1.0.23",
+      "license_expression": "MIT"
     }
   ],
   "os_boundary": "CLBB ATL adapter; no operating-system APIs inside controller",

@@ -8,6 +8,8 @@ mod release_name;
 #[cfg(target_os = "linux")]
 mod prepare;
 #[cfg(target_os = "linux")]
+mod account_desktop;
+#[cfg(target_os = "linux")]
 mod apk_set;
 use std::{env, fs::{self, File, OpenOptions}, io, path::PathBuf};
 #[cfg(target_os = "linux")]
@@ -198,16 +200,23 @@ fn main() {
         match result {Ok(status)=>std::process::exit(status.code().unwrap_or(1)),Err(e)=>{eprintln!("CLBB: {e}");std::process::exit(1);}}
     }
     #[cfg(target_os = "linux")]
-    if args.is_empty() && env::var("CLBB_MANAGED_INSTALL").as_deref() == Ok("1")
-        && env::var("CLBB_ACCOUNT_CHILD").as_deref() != Ok("1") {
-        if let Ok(root) = runtime_root() {
-            // The desktop wrapper in already-installed releases also reaches this entry point.
-            if env::var_os("CLBB_INSTALL_ROOT").is_some() && root.join("distribution/accounts.py").is_file() {
-                let error = Command::new("python3").arg("-B").arg(root.join("distribution/accounts.py"))
-                    .arg("desktop").exec();
-                eprintln!("CLBB profiles: {error}");
+    {
+        let managed = args.is_empty() && env::var("CLBB_MANAGED_INSTALL").as_deref() == Ok("1")
+            && env::var("CLBB_ACCOUNT_CHILD").as_deref() != Ok("1");
+        let coordinator = if args.len() == 2 && args[0] == "--workbench-desktop" {
+            Some((PathBuf::from(&args[1]), None))
+        } else if managed {
+            runtime_root().ok().zip(env::var_os("CLBB_INSTALL_ROOT")).and_then(|(root, install)| {
+                let script = root.join("distribution/accounts.py");
+                script.is_file().then(|| (script, Some(PathBuf::from(install))))
+            })
+        } else { None };
+        if let Some((script, install)) = coordinator {
+            if let Err(e) = account_desktop::activate(&script, install.as_deref()) {
+                eprintln!("CLBB profiles: {e}");
                 std::process::exit(1);
             }
+            return;
         }
     }
     let mut failure_scope=None;

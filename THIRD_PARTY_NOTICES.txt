@@ -301,33 +301,33 @@ Upstream / Источник: https://github.com/dtolnay/quote
 License/notice text / Текст: legal/third-party/rust/quote-1.0.40/LICENSE-APACHE
 License/notice text / Текст: legal/third-party/rust/quote-1.0.40/LICENSE-MIT
 
-ryu 1.0.20
-Scope / Область: resolved Rust dependency (includes build/proc-macro dependencies)
-License / Лицензия: Apache-2.0 OR BSL-1.0
-Upstream / Источник: https://github.com/dtolnay/ryu
-License/notice text / Текст: legal/third-party/rust/ryu-1.0.20/LICENSE-APACHE
-License/notice text / Текст: legal/third-party/rust/ryu-1.0.20/LICENSE-BOOST
-
-serde 1.0.219
+serde 1.0.228
 Scope / Область: resolved Rust dependency (includes build/proc-macro dependencies)
 License / Лицензия: MIT OR Apache-2.0
 Upstream / Источник: https://github.com/serde-rs/serde
-License/notice text / Текст: legal/third-party/rust/serde-1.0.219/LICENSE-APACHE
-License/notice text / Текст: legal/third-party/rust/serde-1.0.219/LICENSE-MIT
+License/notice text / Текст: legal/third-party/rust/serde-1.0.228/LICENSE-APACHE
+License/notice text / Текст: legal/third-party/rust/serde-1.0.228/LICENSE-MIT
 
-serde_derive 1.0.219
+serde_core 1.0.228
 Scope / Область: resolved Rust dependency (includes build/proc-macro dependencies)
 License / Лицензия: MIT OR Apache-2.0
 Upstream / Источник: https://github.com/serde-rs/serde
-License/notice text / Текст: legal/third-party/rust/serde_derive-1.0.219/LICENSE-APACHE
-License/notice text / Текст: legal/third-party/rust/serde_derive-1.0.219/LICENSE-MIT
+License/notice text / Текст: legal/third-party/rust/serde_core-1.0.228/LICENSE-APACHE
+License/notice text / Текст: legal/third-party/rust/serde_core-1.0.228/LICENSE-MIT
 
-serde_json 1.0.140
+serde_derive 1.0.228
+Scope / Область: resolved Rust dependency (includes build/proc-macro dependencies)
+License / Лицензия: MIT OR Apache-2.0
+Upstream / Источник: https://github.com/serde-rs/serde
+License/notice text / Текст: legal/third-party/rust/serde_derive-1.0.228/LICENSE-APACHE
+License/notice text / Текст: legal/third-party/rust/serde_derive-1.0.228/LICENSE-MIT
+
+serde_json 1.0.157
 Scope / Область: resolved Rust dependency (includes build/proc-macro dependencies)
 License / Лицензия: MIT OR Apache-2.0
 Upstream / Источник: https://github.com/serde-rs/json
-License/notice text / Текст: legal/third-party/rust/serde_json-1.0.140/LICENSE-APACHE
-License/notice text / Текст: legal/third-party/rust/serde_json-1.0.140/LICENSE-MIT
+License/notice text / Текст: legal/third-party/rust/serde_json-1.0.157/LICENSE-APACHE
+License/notice text / Текст: legal/third-party/rust/serde_json-1.0.157/LICENSE-MIT
 
 syn 2.0.104
 Scope / Область: resolved Rust dependency (includes build/proc-macro dependencies)
@@ -343,6 +343,12 @@ Upstream / Источник: https://github.com/dtolnay/unicode-ident
 License/notice text / Текст: legal/third-party/rust/unicode-ident-1.0.18/LICENSE-APACHE
 License/notice text / Текст: legal/third-party/rust/unicode-ident-1.0.18/LICENSE-MIT
 License/notice text / Текст: legal/third-party/rust/unicode-ident-1.0.18/LICENSE-UNICODE
+
+zmij 1.0.23
+Scope / Область: resolved Rust dependency (includes build/proc-macro dependencies)
+License / Лицензия: MIT
+Upstream / Источник: https://github.com/dtolnay/zmij
+License/notice text / Текст: legal/third-party/rust/zmij-1.0.23/LICENSE-MIT
 
 alsa-lib 1.2.16.1-1
 Scope / Область: host package owning observed or ELF-linked shared libraries; not necessarily bundled

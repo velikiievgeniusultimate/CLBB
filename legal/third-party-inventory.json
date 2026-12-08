@@ -980,69 +980,69 @@
       ]
     },
     {
-      "name": "ryu",
-      "version": "1.0.20",
-      "scope": "resolved Rust dependency (includes build/proc-macro dependencies)",
-      "url": "https://github.com/dtolnay/ryu",
-      "license_expression": "Apache-2.0 OR BSL-1.0",
-      "license_files": [
-        {
-          "path": "legal/third-party/rust/ryu-1.0.20/LICENSE-APACHE",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
-        },
-        {
-          "path": "legal/third-party/rust/ryu-1.0.20/LICENSE-BOOST",
-          "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
-        }
-      ]
-    },
-    {
       "name": "serde",
-      "version": "1.0.219",
+      "version": "1.0.228",
       "scope": "resolved Rust dependency (includes build/proc-macro dependencies)",
       "url": "https://github.com/serde-rs/serde",
       "license_expression": "MIT OR Apache-2.0",
       "license_files": [
         {
-          "path": "legal/third-party/rust/serde-1.0.219/LICENSE-APACHE",
+          "path": "legal/third-party/rust/serde-1.0.228/LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
         },
         {
-          "path": "legal/third-party/rust/serde-1.0.219/LICENSE-MIT",
+          "path": "legal/third-party/rust/serde-1.0.228/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_core",
+      "version": "1.0.228",
+      "scope": "resolved Rust dependency (includes build/proc-macro dependencies)",
+      "url": "https://github.com/serde-rs/serde",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_files": [
+        {
+          "path": "legal/third-party/rust/serde_core-1.0.228/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "legal/third-party/rust/serde_core-1.0.228/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },
     {
       "name": "serde_derive",
-      "version": "1.0.219",
+      "version": "1.0.228",
       "scope": "resolved Rust dependency (includes build/proc-macro dependencies)",
       "url": "https://github.com/serde-rs/serde",
       "license_expression": "MIT OR Apache-2.0",
       "license_files": [
         {
-          "path": "legal/third-party/rust/serde_derive-1.0.219/LICENSE-APACHE",
+          "path": "legal/third-party/rust/serde_derive-1.0.228/LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
         },
         {
-          "path": "legal/third-party/rust/serde_derive-1.0.219/LICENSE-MIT",
+          "path": "legal/third-party/rust/serde_derive-1.0.228/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },
     {
       "name": "serde_json",
-      "version": "1.0.140",
+      "version": "1.0.157",
       "scope": "resolved Rust dependency (includes build/proc-macro dependencies)",
       "url": "https://github.com/serde-rs/json",
       "license_expression": "MIT OR Apache-2.0",
       "license_files": [
         {
-          "path": "legal/third-party/rust/serde_json-1.0.140/LICENSE-APACHE",
+          "path": "legal/third-party/rust/serde_json-1.0.157/LICENSE-APACHE",
           "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
         },
         {
-          "path": "legal/third-party/rust/serde_json-1.0.140/LICENSE-MIT",
+          "path": "legal/third-party/rust/serde_json-1.0.157/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
@@ -1082,6 +1082,19 @@
         {
           "path": "legal/third-party/rust/unicode-ident-1.0.18/LICENSE-UNICODE",
           "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1"
+        }
+      ]
+    },
+    {
+      "name": "zmij",
+      "version": "1.0.23",
+      "scope": "resolved Rust dependency (includes build/proc-macro dependencies)",
+      "url": "https://github.com/dtolnay/zmij",
+      "license_expression": "MIT",
+      "license_files": [
+        {
+          "path": "legal/third-party/rust/zmij-1.0.23/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },

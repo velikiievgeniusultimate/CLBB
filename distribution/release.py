@@ -170,6 +170,15 @@ def write_local_launcher(wrapper, target):
         if len(exports) == 1 and state_line in current and any(launch in line for line in current):
             current[exports[0]] = root_line
             lines = without_deferred_activation(current)
+            script = str(ROOT/'tools/accounts.py')
+            for index, line in enumerate(lines):
+                if (line.startswith('if [ "${CLBB_ACCOUNT_BYPASS:-0}" != 1 ]') and
+                        (f'exec python3 "{script}" desktop;' in line or '--workbench-desktop ' in line)):
+                    lines.pop(index)
+                    pos = lines.index(root_line) + 1
+                    lines.insert(pos, 'if [ "${CLBB_ACCOUNT_BYPASS:-0}" != 1 ] && [ "$#" -eq 0 ]; then '
+                                 'exec "$CLBB_ROOT/bin/clbb-launcher" --workbench-desktop ' + shlex.quote(script) + '; fi')
+                    break
     with tempfile.NamedTemporaryFile('w', dir=wrapper.parent, delete=False) as output:
         staging = Path(output.name)
         try:
