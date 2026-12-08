@@ -2,11 +2,14 @@
 //! Versioned user installation. Platform-specific activation is kept separate
 //! from the GitHub release protocol so future Windows support can replace it.
 mod progress;
+#[cfg(target_os = "linux")]
+mod first_run;
 use serde_json::{json, Value};
 use std::{env, fs, io, path::{Path, PathBuf}, process::{Command, Stdio}};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const REPO: &str = "velikiievgeniusultimate/CLBB";
 const API: &str = "https://api.github.com/repos/velikiievgeniusultimate/CLBB/releases?per_page=20";
+#[cfg(test)]
 const ASSET: &str = "clbb-manager-linux-x86_64";
 fn fail(message: &str) -> Box<dyn std::error::Error> { io::Error::other(message).into() }
 fn base() -> PathBuf {
@@ -213,15 +216,17 @@ fn install(rel:&Value,root:&Path,allow_deps:bool)->Result<Value> {
     eprintln!("[CLBB OK] Версия активирована / Installation activated");
     Ok(json!({"state":"installed","version":tag,"restart_required":true,"installation":root}))
 }
+fn pick_apks()->Result<Option<Vec<String>>> {
+    let output=Command::new("zenity").args(["--file-selection","--multiple","--separator=\n","--title=CLBB — Выберите APK Mobile Legends","--file-filter=APK | *.apk"]).output()?;
+    if output.status.code()==Some(1){return Ok(None);}
+    if !output.status.success(){return Err(fail("Не удалось открыть выбор APK."));}
+    Ok(Some(String::from_utf8(output.stdout)?.lines().map(str::to_owned).collect()))
+}
 fn import_game(root:&Path,paths:&[String],dialog:bool)->Result<Value> {
-    let release=root.join("current");let script=release.join("distribution/import_game.py");
+    let release=env::var_os("CLBB_ROOT").map(PathBuf::from).filter(|r|r.join("distribution/import_game.py").is_file()).unwrap_or_else(||root.join("current"));
+    let script=release.join("distribution/import_game.py");
     let state=env::var_os("CLBB_STATE_ROOT").map(PathBuf::from).unwrap_or_else(||root.join("state"));
-    let mut files=paths.to_vec();
-    if dialog {
-        let output=Command::new("zenity").args(["--file-selection","--multiple","--separator=\n","--title=CLBB — Выберите APK Mobile Legends / Select game APK files","--file-filter=APK | *.apk"]).output()?;
-        if !output.status.success(){return Err(fail("Game import cancelled / Выбор игры отменён"));}
-        files=String::from_utf8(output.stdout)?.lines().map(str::to_owned).collect();
-    }
+    let files=if dialog { match pick_apks()? { Some(files)=>files,None=>return Ok(json!({"state":"cancelled"})) } }else{paths.to_vec()};
     if files.is_empty(){return Err(fail("Select base APK and any split APKs"));}
     let result=progress::run("Проверка и импорт APK / Validating and importing APK",||Command::new("python3").arg(script).arg(state).args(files).output())?;
     if !result.status.success(){return Err(fail(&String::from_utf8_lossy(&result.stderr)));}
@@ -229,6 +234,12 @@ fn import_game(root:&Path,paths:&[String],dialog:bool)->Result<Value> {
 }
 fn execute()->Result<Value> {
     let args:Vec<_>=env::args().skip(1).collect();let command=args.first().map(String::as_str).unwrap_or("--check");let root=base();
+    #[cfg(target_os = "linux")]
+    match command {
+        "--first-run" => return first_run::setup(&root),
+        "--download-first-apk" => return first_run::download(&root),
+        _ => {}
+    }
     if command=="--version"{return Ok(json!({"version":env!("CARGO_PKG_VERSION"),"repository":REPO}));}
     if command=="--import-game-url" {
         if args.len()!=3||!args[1].starts_with("https://")||args[2].len()!=64||!args[2].bytes().all(|c|c.is_ascii_hexdigit()){return Err(fail("Usage: --import-game-url HTTPS_URL SHA256"));}
@@ -242,7 +253,7 @@ fn execute()->Result<Value> {
     if command=="--check"{return Ok(json!({"installed":current,"latest":tag,"available":version(&current).is_none_or(|v|v<version(tag).unwrap()),"release_url":rel["html_url"]}));}
     install(&rel,&root,command=="--install")
 }
-fn main(){match execute(){Ok(v)=>println!("{v}"),Err(e)=>{println!("{}",json!({"error":e.to_string()}));std::process::exit(1);}}}
+fn main(){match execute(){Ok(v)=>{println!("{v}");if matches!(v["state"].as_str(),Some("cancelled"|"already_open")){std::process::exit(2)}},Err(e)=>{println!("{}",json!({"error":e.to_string()}));std::process::exit(1);}}}
 #[cfg(test)]
 mod tests {
     use super::*;

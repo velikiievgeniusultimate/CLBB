@@ -5,7 +5,7 @@
 An experimental Linux Mobile Legends client with a Rust input mapper.
 Runs through ATL and QEMU without Waydroid. Independent of MOONTON.
 
-The current series starts at **CLBB BETA-1**. F7 displays the release name and source revision. The desktop shortcut and the in-app updater use the same release and built-in hero profiles. Accounts and personal bindings stay local.
+The current series starts at **CLBB BETA-2**. F7 displays the release name and source revision. The desktop shortcut and the in-app updater use the same release and built-in hero profiles. Accounts and personal bindings stay local.
 
 ## Install
 
@@ -52,7 +52,9 @@ See [installation and distribution](distribution/README.md).
 
 ## Controls and updates
 
-**Upgrading from alpha to beta.** Close CLBB and run the install command above once. It preserves your game data, account and settings. Later beta updates are available from F7.
+**Upgrading from alpha to beta.** Open the updater in F7. On alpha.81, first install alpha.82, then open the updater again to get the current beta. Game data and accounts are preserved.
+
+**First launch.** In a graphical session the installer downloads the APK with a progress bar, then opens the game. You may cancel or choose your own base and split APKs. A cancelled download can resume on the next launch. Set `CLBB_AUTOSTART=0` to skip automatic game startup after installation.
 
 - **F5** opens the interactive binding map. Use the gear to edit the current hero and right-click empty space to create a global or hero-specific point.
 - **F7**: input, hero, audio, display and update settings.

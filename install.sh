@@ -83,6 +83,14 @@ chmod 700 "$CLBB_TMP/clbb-manager-linux-x86_64"
 clbb_stage '[5/8] Установка CLBB / Installing CLBB'
 "$CLBB_TMP/clbb-manager-linux-x86_64" --install
 clbb_stage '[6/8] Установка игры / Installing game'
+CLBB_INSTALL_BASE="${CLBB_INSTALL_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/clbb}"
+CLBB_GAME_STATE="${CLBB_STATE_ROOT:-$CLBB_INSTALL_BASE/state}"
+CLBB_START_FRESH=0
+CLBB_GUI_SETUP=0
+if [ ! -f "$CLBB_GAME_STATE/game/base.apk" ] && [ -f "$CLBB_INSTALL_BASE/current/distribution/apk-help.txt" ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
+    CLBB_GUI_SETUP=1
+    [ "${CLBB_AUTOSTART:-1}" = 0 ] || CLBB_START_FRESH=1
+fi
 if [ -n "${CLBB_APK_FILE:-}" ]; then
     "$CLBB_TMP/clbb-manager-linux-x86_64" --import-game "$CLBB_APK_FILE"
 elif [ -n "${CLBB_APK_URL:-}" ]; then
@@ -92,6 +100,14 @@ elif [ "${CLBB_INSTALL_GAME:-1}" != 0 ]; then
     CLBB_GAME_STATE="${CLBB_STATE_ROOT:-${CLBB_INSTALL_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/clbb}/state}"
     if [ -f "$CLBB_GAME_STATE/game/base.apk" ]; then
         printf '%s\n' 'Игра уже установлена; APK и аккаунт сохранены / Game already installed; preserving APK and account.'
+    elif [ "$CLBB_GUI_SETUP" = 1 ]; then
+        CLBB_SETUP_STATUS=0
+        "$CLBB_INSTALL_BASE/current/bin/clbb-manager" --first-run || CLBB_SETUP_STATUS=$?
+        case "$CLBB_SETUP_STATUS" in
+            0) ;;
+            2) CLBB_START_FRESH=0 ;;
+            *) exit "$CLBB_SETUP_STATUS" ;;
+        esac
     else
         curl --fail --location --progress-bar --show-error --proto '=https' --proto-redir '=https' \
             --connect-timeout 15 --max-time 60 --retry 2 \
@@ -146,3 +162,7 @@ fi
 clbb_stage 'Готово / Complete'  
 printf 'Журнал установки / Installation log: %s\n' "$CLBB_LOG"
 printf '%s\n' 'CLBB установлен / installed. Запустите CLBB из меню приложений / Launch CLBB from your application menu.'
+if [ "$CLBB_START_FRESH" = 1 ] && [ -s "$CLBB_GAME_STATE/game/base.apk" ]; then
+    printf '%s\n' 'CLBB запускает игру / Launching the game'
+    CLBB_ROOT="$CLBB_INSTALL_BASE/current" CLBB_INSTALL_ROOT="$CLBB_INSTALL_BASE" CLBB_STATE_ROOT="$CLBB_GAME_STATE" CLBB_MANAGED_INSTALL=1 "$CLBB_INSTALL_BASE/current/bin/clbb-launcher"
+fi

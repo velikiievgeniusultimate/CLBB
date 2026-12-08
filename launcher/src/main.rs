@@ -16,7 +16,7 @@ use std::{env, fs::{self, File, OpenOptions}, io, path::PathBuf};
 use std::{os::{fd::AsRawFd, unix::process::CommandExt}, process::Command};
 
 #[cfg(target_os = "linux")]
-fn launch(failure_scope: &mut Option<launch_scope::Context>) -> io::Result<()> {
+fn launch(failure_scope: &mut Option<launch_scope::Context>, allow_install_restart: bool) -> io::Result<()> {
     #[repr(C)]
     struct Timespec { seconds: i64, nanoseconds: i64 }
     unsafe extern "C" {
@@ -32,8 +32,9 @@ fn launch(failure_scope: &mut Option<launch_scope::Context>) -> io::Result<()> {
     let state = env::var_os("CLBB_STATE_ROOT").map(PathBuf::from).unwrap_or_else(||root.clone());
     if !state.join("game/base.apk").is_file() {
         let mut command=Command::new(root.join("bin/clbb-manager"));
-        let status=command.arg("--import-game-dialog").env("CLBB_STATE_ROOT",&state).status()?;
-        if !status.success(){return Err(io::Error::other("Game import cancelled or failed"));}
+        let status=command.arg("--first-run").env("CLBB_ROOT",&root).env("CLBB_STATE_ROOT",&state).status()?;
+        if status.code()==Some(2){return Ok(());}
+        if !status.success(){return Err(io::Error::other("Game setup failed"));}
     }
     fs::create_dir_all(state.join("logs"))?;
     let logs = state.join("logs").canonicalize()?;
@@ -115,15 +116,35 @@ fn launch(failure_scope: &mut Option<launch_scope::Context>) -> io::Result<()> {
     if wants_update_window(status.success(),&runtime_log) {
         return update_window(&root,&state);
     }
+    if allow_install_restart && fresh_game_restart(status.success(), &runtime_log) {
+        return launch(failure_scope, false);
+    }
     let desktop_close=runtime_log.contains("[CLBB_EXIT] desktop_close");
     if status.success() && (lifetime.elapsed().as_secs()>=3||desktop_close){Ok(())}
     else {Err(io::Error::other(format!("CLBB runtime exited: {status}; elapsed={:.2}s",lifetime.elapsed().as_secs_f64())))}
+}
+
+fn fresh_game_restart(success: bool, log: &str) -> bool {
+    if !success || log.contains("[CLBB_EXIT]") { return false; }
+    log.rsplit_once("Extract Succeeded")
+        .and_then(|(_, tail)| tail.split_once("startActivity called"))
+        .and_then(|(_, tail)| tail.split_once("the app called killProcess on itself"))
+        .is_some_and(|(_, tail)| tail.contains("System.exit called, status: 0"))
 }
 
 fn wants_update_window(success:bool,log:&str)->bool {
     success && log.contains("[CLBB_EXIT] update_requested\n")
 }
 #[cfg(test)]mod update_handoff_tests {
+    #[test]
+    fn only_a_completed_first_install_self_restart_is_relaunched() {
+        let log = "Extract Succeeded\nstartActivity called\nthe app called killProcess on itself\nSystem.exit called, status: 0";
+        assert!(super::fresh_game_restart(true, log));
+        assert!(!super::fresh_game_restart(false, log));
+        assert!(!super::fresh_game_restart(true, &format!("{log}\n[CLBB_EXIT] desktop_close")));
+        assert!(!super::fresh_game_restart(true, "Extract Succeeded\nSystem.exit called, status: 0"));
+        assert!(!super::fresh_game_restart(true, "startActivity called\nSystem.exit called, status: 0"));
+    }
     #[test]fn only_successful_explicit_handoff_opens_updater(){
         assert!(super::wants_update_window(true,"runtime ready\n[CLBB_EXIT] update_requested\n"));
         assert!(!super::wants_update_window(false,"[CLBB_EXIT] update_requested\n"));
@@ -222,7 +243,7 @@ fn main() {
     }
     let mut failure_scope=None;
     #[cfg(target_os = "linux")]
-    let result = launch(&mut failure_scope);
+    let result = launch(&mut failure_scope, true);
     #[cfg(not(target_os = "linux"))]
     let result: io::Result<()> = Err(io::Error::new(io::ErrorKind::Unsupported, "This runtime is currently available for Linux"));
     if let Err(error) = result {

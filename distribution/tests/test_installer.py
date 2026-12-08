@@ -5,13 +5,34 @@ from pathlib import Path
 import subprocess,sys,tempfile,unittest
 ROOT=Path(__file__).resolve().parents[2]
 class InstallerTests(unittest.TestCase):
-    def run_installer(self, *, existing=False, override=None, manifest_url='https://fixture.invalid/game.apk', desktop='legacy', tags=None):
+    def run_installer(self, *, existing=False, override=None, manifest_url='https://fixture.invalid/game.apk', desktop='legacy', tags=None, graphical=False):
         with tempfile.TemporaryDirectory(prefix='clbb-installer-test-')as temp:
             p=Path(temp);bin=p/'bin';bin.mkdir();home=p/'home';home.mkdir();install=p/'installation'
             if existing:
                 (install/'state/game').mkdir(parents=True);(install/'state/game/base.apk').write_bytes(b'preserved');(install/'current/distribution').mkdir(parents=True);(install/'current/distribution/native_libs.py').write_text('print(\"native preparation fixture\")\n')
             helper=p/'manager'
             helper.write_text('#!'+sys.executable+'\nimport json,os,sys\nfrom pathlib import Path\np=Path(os.environ["CLBB_FIXTURE"])\nwith (p/"calls").open("a")as f:f.write(json.dumps(sys.argv[1:])+"\\n")\nprint("{}")\n')
+            if graphical:
+                release = install / 'current'
+                (release / 'distribution').mkdir(parents=True, exist_ok=True)
+                (release / 'distribution/apk-help.txt').write_text('fixture')
+                (release / 'bin').mkdir()
+                manager = release / 'bin/clbb-manager'
+                manager.write_text(helper.read_text() + """
+if sys.argv[1:] == ['--first-run']:
+    if os.environ.get('CLBB_FIXTURE_CANCEL'):
+        raise SystemExit(2)
+    game = Path(os.environ['CLBB_INSTALL_ROOT']) / 'state/game'
+    game.mkdir(parents=True)
+    (game / 'base.apk').write_bytes(b'fixture')
+""")
+                manager.chmod(0o755)
+                launcher = release / 'bin/clbb-launcher'
+                launcher.write_text("#!/bin/sh\necho '[\"launched\"]' >> \"$CLBB_FIXTURE/calls\"\n")
+                native = release / 'bin/clbb-native-libraries'
+                native.write_text('#!/bin/sh\nexit 0\n')
+                native.chmod(0o755)
+                launcher.chmod(0o755)
             digest=hashlib.sha256(helper.read_bytes()).hexdigest()
             (p/'desktop_entry.py').write_text('print("desktop registration fixture")\n')
             if desktop != 'legacy':
@@ -36,6 +57,8 @@ flag='--output'if '--output'in args else '-o';shutil.copyfile(p/name,args[args.i
             env=os.environ.copy()
             for key in ['CLBB_APK_FILE','CLBB_APK_URL','CLBB_APK_SHA256','CLBB_INSTALL_GAME','CLBB_STATE_ROOT']:env.pop(key,None)
             env.update(HOME=str(home),XDG_DATA_HOME=str(home/'.local/share'),XDG_STATE_HOME=str(home/'.local/state'),CLBB_INSTALL_ROOT=str(install),CLBB_FIXTURE=str(p),PATH=str(bin)+':'+env['PATH']);env.update(override or {})
+            if graphical:
+                env['DISPLAY'] = ':fixture'
             result=subprocess.run(['sh',str(ROOT/'install.sh')],env=env,capture_output=True,text=True,timeout=10)
             calls=[json.loads(line)for line in (p/'calls').read_text().splitlines()]if(p/'calls').exists()else[]
             requests=(p/'requests').read_text().splitlines()if(p/'requests').exists()else[]
@@ -45,6 +68,16 @@ flag='--output'if '--output'in args else '-o';shutil.copyfile(p/name,args[args.i
         result,calls,requests,_=self.run_installer();self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(calls,[['--install'],['--import-game-url','https://fixture.invalid/game.apk','a'*64]])
         self.assertTrue(any(url.endswith('/game-apk.json')for url in requests))
+    def test_graphical_setup_launches_after_import_and_can_be_cancelled(self):
+        for env, launches in (({}, True), ({'CLBB_AUTOSTART':'0'}, False), ({'CLBB_FIXTURE_CANCEL':'1'}, False)):
+            with self.subTest(env=env):
+                result, calls, requests, _ = self.run_installer(graphical=True, override=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = [['--install'], ['--first-run']]
+                if launches:
+                    expected.append(['launched'])
+                self.assertEqual(calls, expected)
+                self.assertFalse(any(url.endswith('/game-apk.json') for url in requests))
     def test_bootstrap_selects_beta_over_alpha_and_skips_drafts(self):
         tags = [{'tag_name': tag, 'draft': draft} for tag, draft in (
             ('v0.1.0', True), ('v0.1.0-beta.2', True),

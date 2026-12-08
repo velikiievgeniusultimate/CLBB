@@ -1,0 +1,13 @@
+Если встроенная загрузка остановилась, попробуйте открыть ссылку в браузере и сохранить APK. Затем нажмите «Выбрать локальный APK» в CLBB.
+
+https://clbb-downloads.velikiievgenius.com/apk/mlbb-2.2.16.12321.apk
+
+Если сервер недоступен, можно использовать свою установленную копию Mobile Legends с Android. На телефоне установите игру из Google Play. Подключите телефон по USB, включите отладку по USB и подтвердите подключение своего компьютера.
+
+https://play.google.com/store/apps/details?id=com.mobile.legends
+
+На ПК с Android Platform Tools откройте терминал в пустой папке и выполните команду.
+
+adb shell pm path com.mobile.legends | tr -d '\r' | sed 's/^package://' | while IFS= read -r apk; do adb pull "$apk" .; done
+
+В CLBB выберите base.apk и все полученные split-файлы вместе. Для игры нужна ARM64-версия. Эти файлы содержат приложение, вход выполняется отдельно в игре.
