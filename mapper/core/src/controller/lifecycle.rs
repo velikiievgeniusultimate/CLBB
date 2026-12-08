@@ -1113,6 +1113,19 @@ impl Controller {
         if same_skill && s.slot.as_str() == self.activeSlot_ && s.cancelled.get() {
             self.skillCancelAcknowledged_ = true;
             self.trace(host, "cancel_acknowledged", "native_cancel_flag_after_move");
+        } else if (self.heroId_, b.skillId, b.slot.as_str(), self.skillCooldownVariant_) == (130, 13030, "skill:2", 13030)
+            && self.skillStateForbiddenAtDown_ && !self.skillKeyHeld_ && !self.skillActivationObserved_
+            && matches!(self.skillBehavior_, SkillBehavior::Range | SkillBehavior::Direction)
+            && self.touchSequence_ == 2 && !s.cancelled.get()
+            && s.slot.present == 1 && s.slot.size == 0 && s.base_skill_id.int() == 13000
+            && f.ui.active_slot.present == 1 && f.ui.active_slot.size == 0
+            && f.skill_id.is_number() && f.skill_id.value == 0.
+            && self.frameCoreSampleStartNs_ >= since + 100_000_000
+            && self.state_forbidden(b, 13030, since) == Some(false)
+        {
+            // Obsidia's blocked ultimate never owned the HUD. Its lock has
+            // expired and the cancel reader still identifies the basic attack.
+            self.end_revoked_skill(host, "obsidia_unclaimed_ultimate_at_cancel");
         } else if self.heroId_ == 33
             && b.kind == "skill"
             && matches!((b.slot.as_str(), b.skillId), ("skill:0", 3310) | ("skill:2", 3330))

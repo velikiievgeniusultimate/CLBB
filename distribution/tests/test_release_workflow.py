@@ -22,9 +22,27 @@ class ReleaseWorkflowTests(unittest.TestCase):
    digest=workflow.sha(runtime/'VERSION')
    (runtime/'release.json').write_text(json.dumps({'version':'v1.0.0','files':{'VERSION':{'type':'file','sha256':digest}}}))
    (runtime/'unexpected.so').write_bytes(b'not in the candidate archive')
-   (p/'payload.tar.gz').write_bytes(b'fixture')
+   with workflow.tarfile.open(p/'payload.tar.gz','w:gz') as archive:
+    archive.add(runtime/'release.json',arcname='release.json')
    (p/'candidate.json').write_text(json.dumps({'version':'v1.0.0','runtime':'payload.tar.gz','assets':{'payload.tar.gz':workflow.sha(p/'payload.tar.gz')}}))
    with self.assertRaisesRegex(ValueError,'Unexpected files'):workflow.verify(p)
+
+ def test_cached_manifest_cannot_redefine_the_accepted_payload(self):
+  with tempfile.TemporaryDirectory() as temp:
+   p=Path(temp); runtime=p/'runtime'; runtime.mkdir()
+   version=runtime/'VERSION'; version.write_text('v1.0.0\n')
+   manifest=runtime/'release.json'
+   manifest.write_text(json.dumps({'version':'v1.0.0','files':{'VERSION':{'type':'file','sha256':workflow.sha(version)}}}))
+   payload=p/'payload.tar.gz'
+   with workflow.tarfile.open(payload,'w:gz') as archive:
+    for path in (manifest,version): archive.add(path,arcname=path.name)
+   (p/'candidate.json').write_text(json.dumps({'version':'v1.0.0','runtime':payload.name,'assets':{payload.name:workflow.sha(payload)}}))
+   workflow.verify(p)
+   changed=json.loads(manifest.read_text())
+   addon=runtime/'changed.so'; addon.write_bytes(b'locally substituted')
+   changed['files'][addon.name]={'type':'file','sha256':workflow.sha(addon)}
+   manifest.write_text(json.dumps(changed))
+   with self.assertRaisesRegex(ValueError,'differs from candidate archive'): workflow.verify(p)
 
  def test_active_profile_cannot_be_switched_out_from_under_diagnostics(self):
   with tempfile.TemporaryDirectory()as temp:

@@ -48,7 +48,9 @@ export ATL_SKIP_NATIVES_EXTRACTION=1
 export ATL_START_WINDOWED=1
 export CLBB_FAST_WINDOW_CLOSE=1
 unset ATL_FORCE_FULLSCREEN
-CLBB_ANDROID_ID="$(python3 "$CLBB_LAUNCH_ROOT/prepare-runtime.py" "$CLBB_LAUNCH_ROOT" --print-android-id)"
+CLBB_PREPARE="$CLBB_LAUNCH_ROOT/bin/clbb-launcher"
+if [[ ! -x "$CLBB_PREPARE" ]]; then CLBB_PREPARE="$CLBB_LAUNCH_ROOT/launcher/target/release/clbb-launcher"; fi
+CLBB_ANDROID_ID="$(CLBB_ROOT="$CLBB_LAUNCH_ROOT" "$CLBB_PREPARE" --prepare-runtime)"
 export CLBB_ANDROID_ID
 export ATL_SYSTEM_FONTS_DIR="$CLBB_STATE_ROOT/system/fonts"
 export ATL_SYSTEM_FONTS_CONFIG="$CLBB_STATE_ROOT/system/etc/fonts.xml"

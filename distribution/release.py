@@ -34,6 +34,10 @@ def verify(directory):
         try:run('python3',str(ROOT/'distribution/extract.py'),str(directory/record['runtime']),str(target))
         except Exception:shutil.rmtree(target);raise
         run('python3',str(ROOT/'distribution/verify.py'),str(target),str(target/'release.json'))
+    with tarfile.open(directory/record['runtime'], 'r:gz') as archive:
+        original = archive.extractfile('release.json')
+        if original is None or original.read() != (target/'release.json').read_bytes():
+            raise ValueError('Extracted release manifest differs from candidate archive')
     info=json.loads((target/'release.json').read_text())
     allowed=set(info['files'])|{'release.json'}
     extra=[str(path.relative_to(target))for path in target.rglob('*')if (path.is_file()or path.is_symlink())and str(path.relative_to(target))not in allowed]
@@ -51,19 +55,14 @@ def prepare(directory):
     if destination.exists():raise ValueError('Choose a new output directory; candidates are immutable')
     check=json.loads(subprocess.check_output(['python3','tools/export-runtime-patches.py'],cwd=ROOT,text=True))
     if any(row['changed']for row in check['patches']):raise ValueError('Export and commit runtime patches first')
-    # Existing-prefix build already checks exact running process identities before installs.
-    run('bash','build-runtime.sh')
-    run('bash','build-arm-zlib.sh')
     for project in ['mapper/core','mapper/runtime','launcher','distribution/manager','distribution/report-server']:
         run('cargo','test','--manifest-path',project+'/Cargo.toml','--locked','--offline')
     run('python3','-m','unittest','discover','-s','distribution/tests','-v')
     run('node','smoke/test-email-login-policy.cjs')
     clean()
     if git('rev-parse','HEAD')!=revision:raise ValueError('Source revision changed during build')
-    run('python3','distribution/package-release.py','--output',str(destination),
-        '--main-executable','src/atl/build/android-translation-layer',
-        '--main-library','src/atl/build/libtranslation_layer_main.so','--api-jar','src/atl/build/api-impl.jar')
     run('python3','distribution/package-release.py','--source-only','--output',str(destination))
+    run('bash','distribution/rebuild-release.sh',str(destination/f'clbb-{version}-sources.tar.gz'),str(destination))
     names=['clbb-manager-linux-x86_64',f'clbb-{version}-linux-x86_64.tar.gz',f'clbb-{version}-sources.tar.gz']
     sums={name:sha(destination/name)for name in names}
     (destination/'SHA256SUMS').write_text(''.join(f'{digest}  {name}\n'for name,digest in sums.items()))
@@ -236,8 +235,22 @@ def accept(directory,note):
     if not note.strip():raise ValueError('Describe actual observed game checks')
     write(directory/'tested.json',{'version':record['version'],'source_commit':record.get('source_commit'),'assets':record['assets'],'observed':note})
 
+def check_local_release(record):
+    selection = ROOT/'.clbb-local-runtime.json'
+    if not selection.exists():
+        return  # A build host without a desktop has no local selection.
+    selected = json.loads(selection.read_text())
+    directory, installed, target = verify(selected['directory'])
+    if (installed != record or selected.get('runtime_sha256') != record['assets'][record['runtime']]
+            or selected.get('source_commit') != record['source_commit'] or selected.get('version') != record['version']):
+        raise ValueError('Select this exact candidate with use-local before publishing it')
+    expected = 'export CLBB_ROOT=' + shlex.quote(str(target))
+    if expected not in (ROOT/'.clbb-local-launch').read_text().splitlines():
+        raise ValueError('Desktop launcher does not select the verified candidate')
+
 def publish(directory,notes):
     directory,record,_=verify(directory)
+    check_local_release(record)
     tested=json.loads((directory/'tested.json').read_text())
     if tested['assets']!=record['assets']or tested['source_commit']!=record.get('source_commit'):raise ValueError('Tested files differ; retest the candidate')
     if not record.get('source_commit'):raise ValueError('Legacy releases cannot be republished through this workflow')
@@ -261,8 +274,9 @@ def publish(directory,notes):
             else:pending.append(str(directory/name))
         if pending:run('gh','release','upload',tag,*pending,'--repo',REPO,'--clobber')
     else:
+        title = 'CLBB BETA-' + tag.split('.')[-1] if tag.startswith('v0.2.0-beta.') else 'CLBB ' + tag
         run('gh','release','create',tag,*[str(directory/name)for name in record['assets']],
-            '--repo',REPO,'--verify-tag','--draft','--prerelease','--title','CLBB '+tag,'--notes-file',str(Path(notes).resolve()))
+            '--repo',REPO,'--verify-tag','--draft','--prerelease','--title',title,'--notes-file',str(Path(notes).resolve()))
     remote=json.loads(subprocess.check_output(['gh','release','view',tag,'--repo',REPO,'--json','assets'],cwd=ROOT,text=True))
     actual={a['name']:a for a in remote['assets']}
     for name,digest in record['assets'].items():

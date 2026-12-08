@@ -5,8 +5,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 p=argparse.ArgumentParser();p.add_argument('--rust-source',type=pathlib.Path,default=ROOT/'translator-rust/src/lib.rs');p.add_argument('--output',type=pathlib.Path);args=p.parse_args();RUST_SOURCE=args.rust_source.resolve();OUT=args.output.resolve()if args.output else ROOT/'logs/translator-rust-pac';OUT.mkdir(exist_ok=not bool(args.output))
 spec=importlib.util.spec_from_file_location('pac_audit',ROOT/'tools/pauth-audit/audit.py');a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
 def run(args):return subprocess.check_output(args,text=True)
-source=a.SOURCE.read_text();oracle=run(['git','-C',str(a.QEMU),'show',a.PIN+':target/arm/pauth_helper.c'])
-assert a.digest(oracle)==a.ORACLE_SHA
+source=a.SOURCE.read_text();oracle=a.upstream_oracle()
 prelude='''#define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
 #include <inttypes.h>

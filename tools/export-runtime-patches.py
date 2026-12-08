@@ -26,6 +26,7 @@ SPECS = [
         'src/api-impl-jni/widgets/webview_diagnostics.h',
         'src/api-impl-jni/widgets/webview_session.c',
         'src/api-impl-jni/widgets/webview_session.h',
+        'src/api-impl/android/atl/UnityHandlerReadyCompat.java',
         'src/api-impl/android/media/audiofx/AcousticEchoCanceler.java',
         'src/api-impl/android/media/audiofx/NoiseSuppressor.java',
         'src/api-impl/android/media/audiofx/AutomaticGainControl.java',

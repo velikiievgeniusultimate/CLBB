@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: MIT
 """Install GCC counters from a local startup sample or locate them for a rebuild."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,6 +53,53 @@ def counter_digest(tree):
     return result.hexdigest()
 
 
+def compiler_signature():
+    compiler = shlex.split(os.environ.get('CC') or 'cc')
+    return [subprocess.check_output([*compiler, flag], text=True).strip()
+            for flag in ('-dumpfullversion', '-dumpmachine')]
+
+
+def export_profile(destination):
+    profile = selected()
+    if profile is None:
+        return
+    prefix = str(CORE_BUILD).replace('/', '#') + '#'
+    bridge = profile / BRIDGE_BUILD.relative_to('/')
+    for path in profile.rglob('*.gcda'):
+        if path.parent == profile and path.name.startswith(prefix):
+            output = destination/'qemu'/path.name[len(prefix):]
+        elif path.parent == bridge:
+            output = destination/'bridge'/path.name
+        else:
+            raise ValueError('Unexpected GCC counter location')
+        output.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(path, output)
+    (destination/'profile.json').write_text(json.dumps({
+        'compiler': compiler_signature(), 'sha256': counter_digest(destination)
+    }, indent=2) + '\n')
+
+
+def archive_profile(directory):
+    meta = json.loads((directory/'profile.json').read_text())
+    if compiler_signature() != meta['compiler']:
+        return None
+    if counter_digest(directory) != meta['sha256']:
+        raise ValueError('Source archive GCC counters changed')
+    # GCC names profiles after the absolute object output path. Restore just
+    # that path on the build host from the archive's project-relative names.
+    prefix = str(CORE_BUILD).replace('/', '#') + '#'
+    location = ROOT/'cache/qemu-profile'/meta['sha256']
+    location.mkdir(parents=True, exist_ok=True)
+    for component in ('qemu', 'bridge'):
+        for path in (directory/component).glob('*.gcda'):
+            if not re.fullmatch(r'[A-Za-z0-9_.#+-]+\.gcda', path.name):
+                raise ValueError('Invalid GCC counter name')
+            output = location/(prefix + path.name) if component == 'qemu' else location/BRIDGE_BUILD.relative_to('/')/path.name
+            output.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, output)
+    return location
+
+
 def install(source, core, bridge):
     cache = CACHE / signature()
     cache.mkdir(parents=True, exist_ok=True)
@@ -91,7 +140,10 @@ def install(source, core, bridge):
     return destination
 
 
-def locate():
+def selected():
+    if (ROOT/'SOURCE_RELEASE').is_file():
+        archive = ROOT/'distribution/build-profile'
+        return archive_profile(archive) if archive.is_dir() else None
     if not CACHE.is_dir():
         return
     cache = CACHE / signature()
@@ -101,7 +153,7 @@ def locate():
         return
     if re.fullmatch('[0-9a-f]{64}', name) and (cache / name).is_dir():
         if counter_digest(cache / name) == name:
-            print(cache / name)
+            return cache / name
         else:
             print('Incomplete local GCC profile, using ordinary QEMU optimization', file=sys.stderr)
 
@@ -110,9 +162,13 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['locate']:
         # The optional profile is local to a compiler, worktree and source revision.
         try:
-            locate()
+            profile = selected()
+            if profile:
+                print(profile)
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f'Using ordinary QEMU optimization: {error}', file=sys.stderr)
+    elif len(sys.argv) == 3 and sys.argv[1] == 'export':
+        export_profile(Path(sys.argv[2]))
     elif len(sys.argv) == 5 and sys.argv[1] == 'install':
         print(install(*(Path(value) for value in sys.argv[2:])))
     else:

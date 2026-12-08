@@ -36,6 +36,40 @@ class NativeLibraries(unittest.TestCase):
      with(p/'logs/clbb-launch.lock').open('a+b')as lock:
       fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
       env=os.environ.copy();env.update(CLBB_STATE_ROOT=str(p),CLBB_NATIVE_LOCK_HELD='1')
-      result=subprocess.run([sys.executable,str(ROOT.parent/'prepare-native-plugins.py')],env=env,capture_output=True,text=True,timeout=10)
+      result=subprocess.run([sys.executable,str(ROOT/'native_libs.py'),str(p)],env=env,capture_output=True,text=True,timeout=10)
      self.assertEqual(result.returncode,0,result.stderr);self.assertEqual((p/'data/base.apk_/lib/libmain.so').read_bytes(),elf());self.assertEqual((p/'data/account').read_text(),'preserve')
 if __name__=='__main__':unittest.main()
+
+class RustNativeLibraries(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+    subprocess.run(["cargo","build","--manifest-path", str(ROOT.parent/"launcher/Cargo.toml"),
+                    "--offline","--locked","--bin","clbb-native-libraries"],cwd=ROOT.parent,check=True,capture_output=True)
+    cls.binary=ROOT.parent/"launcher/target/debug/clbb-native-libraries"
+
+ def test_repairs_split_libraries_and_preserves_a_valid_install_on_invalid_input(self):
+    import json
+    with tempfile.TemporaryDirectory() as temp:
+      state=Path(temp); game=state/'game'; game.mkdir()
+      apk(game/'base.apk',{'lib/x86_64/libmain.so':b'wrong'})
+      split=game/'split_arm64.apk'
+      with zipfile.ZipFile(split,'w',compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr('lib/arm64-v8a/libmain.so',elf())
+      def run():
+        return subprocess.run([self.binary,state],capture_output=True,timeout=10)
+      result=run()
+      self.assertEqual(result.returncode,0,result.stderr)
+      self.assertEqual(json.loads(result.stdout)['state'],'prepared')
+      self.assertEqual(json.loads(run().stdout)['state'],'current')
+      target=state/'data/base.apk_/lib/libmain.so'
+      target.unlink()
+      self.assertEqual(json.loads(run().stdout)['state'],'prepared')
+      self.assertEqual(native.prepare(state)['state'],'current')
+      apk(game/'split_conflict.apk',{'lib/arm64-v8a/libmain.so':elf(b'xxxxxxx')})
+      self.assertNotEqual(run().returncode,0)
+      self.assertEqual(target.read_bytes(),elf())
+      (game/'split_conflict.apk').unlink()
+      apk(split,{'lib/arm64-v8a/../escape.so':elf(),'lib/arm64-v8a/libmain.so':elf()})
+      self.assertNotEqual(run().returncode,0)
+      self.assertFalse((state/'data/base.apk_/escape.so').exists())
+      self.assertEqual(target.read_bytes(),elf())

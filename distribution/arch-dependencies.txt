@@ -51,3 +51,7 @@ libicui18n.so=78-64
 
 # Per-application audio routing and microphone capture.
 libpulse
+
+# Independent temporary directories for the second account window.
+bubblewrap
+libarchive

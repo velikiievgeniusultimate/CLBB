@@ -13,7 +13,15 @@ export PKG_CONFIG_PATH="$CLBB_ATL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_C
 # The workbench publishes a key only after verifying all ART libraries and jars.
 clbb_art_prefix="$CLBB_ATL_PREFIX"
 unset CLBB_ART_CACHE_DIR
-if [[ -r "$CLBB_ATL_ROOT/../.clbb-art-key" ]] && IFS= read -r clbb_art_key < "$CLBB_ATL_ROOT/../.clbb-art-key"; then
+if [[ ${CLBB_MANAGED_INSTALL:-0} == 1 && -n ${CLBB_INSTALL_ROOT:-} && -r "$CLBB_ATL_ROOT/distribution/art-key" ]]; then
+    if IFS= read -r clbb_art_key < "$CLBB_ATL_ROOT/distribution/art-key" && [[ $clbb_art_key =~ ^[0-9a-f]{64}$ ]]; then
+        clbb_shared_prefix="$CLBB_INSTALL_ROOT/art-components/$clbb_art_key/prefix"
+        if [[ -r "$clbb_shared_prefix/lib/art/libart.so" ]]; then
+            clbb_art_prefix="$clbb_shared_prefix"
+            export CLBB_ART_CACHE_DIR="$CLBB_STATE_ROOT/cache/art-$clbb_art_key"
+        fi
+    fi
+elif [[ -r "$CLBB_ATL_ROOT/../.clbb-art-key" ]] && IFS= read -r clbb_art_key < "$CLBB_ATL_ROOT/../.clbb-art-key"; then
     if [[ $clbb_art_key =~ ^\"([0-9a-f]{64})\"$ ]]; then
         clbb_candidate_dir="${CLBB_ATL_ROOT%/*}"
         clbb_candidates="${clbb_candidate_dir%/*}"

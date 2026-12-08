@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build a clean Linux runtime and matching source companion, never game data."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -39,8 +40,16 @@ def file_manifest(root):
     return files
 
 def tar_tree(tree,path):
-    with tarfile.open(path,'w:gz',compresslevel=3)as tar:
-        for child in sorted(tree.iterdir()):tar.add(child,arcname=child.name,recursive=True)
+    def normalized(member):
+        member.uid = member.gid = member.mtime = 0
+        member.uname = member.gname = ''
+        member.mode = 0o777 if member.issym() else (0o755 if member.isdir() or member.mode & 0o111 else 0o644)
+        return member
+
+    with path.open('wb') as output, gzip.GzipFile(filename='', mode='wb', fileobj=output,
+            compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode='w') as archive:
+        for child in sorted(tree.iterdir()):
+            archive.add(child, arcname=child.name, filter=normalized)
 
 def source_archive(destination,tag):
     with tempfile.TemporaryDirectory(prefix='clbb-corresponding-source-')as temp:
@@ -64,15 +73,33 @@ def source_archive(destination,tag):
                 if not(checked.isfile()or checked.isdir()or checked.issym()or checked.islnk()):raise ValueError('Unsupported source entry')
                 return checked
             with tarfile.open(archive)as tar:tar.extractall(directory,filter=source_filter)
+            if name == 'qemu':
+                for module in ('ui/keycodemapdb', 'tests/fp/berkeley-softfloat-3', 'tests/fp/berkeley-testfloat-3'):
+                    # The pinned QEMU tree records these inputs as gitlinks.
+                    revision_id = subprocess.check_output(
+                        ['git', 'rev-parse', pin['commit'] + ':' + module], cwd=ROOT/relative, text=True).strip()
+                    run('git', 'archive', '--format=tar', '--output', str(archive), revision_id, cwd=ROOT/relative/module)
+                    with tarfile.open(archive) as tar:
+                        tar.extractall(directory/module, filter=source_filter)
+        # Differential tests compare the patched translator against this exact
+        # upstream input. An extracted release has no Git object database.
+        original = source/'src/nb-qemu/qemu/target/arm/pauth_helper.c'
+        shutil.copyfile(original, source/'tools/pauth-audit/upstream-pauth-helper.c')
         import importlib.util
         spec=importlib.util.spec_from_file_location('exporter',ROOT/'tools/export-runtime-patches.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         for _name,relative,patch,_approved in module.SPECS:
             run('git','apply',str(ROOT/'patches'/patch),cwd=source/relative)
         (source/'SOURCE_RELEASE').write_text(tag+'\n')
         (source/'SOURCE_REVISION').write_text(revision()+'\n')
+        run('python3', str(ROOT/'tools/qemu-build-profile.py'), 'export', str(source/'distribution/build-profile'))
         tar_tree(source,destination)
 
 def revision():
+    if (ROOT / 'SOURCE_RELEASE').is_file():
+        value = (ROOT / 'SOURCE_REVISION').read_text().strip()
+        if not re.fullmatch(r'[0-9a-f]{40}', value):
+            raise ValueError('Invalid source archive revision')
+        return value
     return subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 
 def main():
@@ -92,12 +119,12 @@ def main():
         run(*command)
     with tempfile.TemporaryDirectory(prefix='clbb-runtime-package-')as temp:
         stage=Path(temp)/'runtime';stage.mkdir()
-        for name in ['VERSION','LICENSE','LICENSE_POLICY.md','LICENSES','THIRD_PARTY_NOTICES.txt','legal','README.md','README.en.md','env.sh','run-mlbb.sh','prepare-runtime.py','prepare-native-plugins.py','prepare-system-fonts.py']:
+        for name in ['VERSION','LICENSE','LICENSE_POLICY.md','LICENSES','THIRD_PARTY_NOTICES.txt','legal','README.md','README.en.md','env.sh','run-mlbb.sh']:
             copy(ROOT/name,stage/name)
         (stage/'REVISION').write_text(revision()+'\n')
         copy(ROOT/'tools/accounts.py',stage/'distribution/accounts.py')
-        for name in ['managed_profiles.py','import_game.py','verify.py','game-apk.json','launch-fallback.py','native_libs.py','desktop_entry.py','device_identity.py','guest_root.py','moonton-email-login.js']:copy(ROOT/'distribution'/name,stage/'distribution'/name)
-        for name,source_binary in [('clbb-launcher',ROOT/'launcher/target/release/clbb-launcher'),('clbb-manager',ROOT/'distribution/manager/target/release/clbb-manager'),('clbb-update-ui',ROOT/'mapper/runtime/target/x86_64-unknown-linux-gnu/release/clbb-update-ui')]:copy(source_binary,stage/'bin'/name)
+        for name in ['managed_profiles.py','import_game.py','verify.py','game-apk.json','launch-fallback.py','native_libs.py','desktop_entry.py','moonton-email-login.js']:copy(ROOT/'distribution'/name,stage/'distribution'/name)
+        for name,source_binary in [('clbb-launcher',ROOT/'launcher/target/release/clbb-launcher'),('clbb-native-libraries',ROOT/'launcher/target/release/clbb-native-libraries'),('clbb-manager',ROOT/'distribution/manager/target/release/clbb-manager'),('clbb-update-ui',ROOT/'mapper/runtime/target/x86_64-unknown-linux-gnu/release/clbb-update-ui')]:copy(source_binary,stage/'bin'/name)
         prefix=ROOT/'prefix'
         for name in ['android-translation-layer','dalvikvm','dex2oat']:copy(prefix/'bin'/name,stage/'prefix/bin'/name)
         for name in ['art','java/dex','atl-web-extensions','libnb-qemu-thunks']:copy(prefix/'lib'/name,stage/'prefix/lib'/name)
@@ -127,9 +154,15 @@ def main():
                 needs=versions.split('Version needs section',1)[1]
                 for major,minor in re.findall(r'Name: GLIBC_(\d+)\.(\d+)\b',needs):maximum=max(maximum,(int(major),int(minor)))
         dependencies=[line.strip()for line in (ROOT/'distribution/arch-dependencies.txt').read_text().splitlines()if line.strip()and not line.startswith('#')]
+        files = file_manifest(stage)
+        art = {name: entry for name, entry in files.items() if name.startswith(('prefix/lib/art/', 'prefix/lib/java/')) or name == 'prefix/bin/dex2oat'}
+        if {'prefix/lib/art/libart.so','prefix/bin/dex2oat','prefix/lib/java/dex/art/core-oj-hostdex.jar'} <= art.keys() and all(entry['type']=='file' for entry in art.values()):
+            key = hashlib.sha256(json.dumps(art, sort_keys=True).encode()).hexdigest() + '\n'
+            (stage/'distribution/art-key').write_text(key)
+            files['distribution/art-key'] = {'type':'file','sha256':hashlib.sha256(key.encode()).hexdigest()}
         info={'schema':1,'source_commit':revision(),'version':tag,'platform':'linux-x86_64','min_glibc':'.'.join(map(str,maximum)),
               'arch_dependencies':dependencies,'game_included':False,'source_asset':source.name,
-              'files':file_manifest(stage)}
+              'files':files}
         (stage/'release.json').write_text(json.dumps(info,indent=2)+'\n')
         run('python3',str(ROOT/'distribution/verify.py'),str(stage),str(stage/'release.json'))
         runtime=args.output/f'clbb-{tag}-linux-x86_64.tar.gz';tar_tree(stage,runtime)

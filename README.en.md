@@ -5,6 +5,8 @@
 An experimental Linux Mobile Legends client with a Rust input mapper.
 Runs through ATL and QEMU without Waydroid. Independent of MOONTON.
 
+The current series starts at **CLBB BETA-1**. F7 displays the release name and source revision. The desktop shortcut and the in-app updater use the same release and built-in hero profiles. Accounts and personal bindings stay local.
+
 ## Install
 
 The first testing branch supports **Arch Linux, Manjaro and EndeavourOS, x86_64**.

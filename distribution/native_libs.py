@@ -52,5 +52,8 @@ def prepare(state, locked=False):
     finally:
         if locks is not None:locks.close()
 if __name__=='__main__':
+    rust = Path(__file__).resolve().parents[1]/'bin/clbb-native-libraries'
+    if rust.is_file():
+        os.execv(rust, [str(rust), *sys.argv[1:]])
     try:print(json.dumps(prepare(sys.argv[1],locked=os.environ.get('CLBB_NATIVE_LOCK_HELD')=='1')))
     except Exception as error:raise SystemExit(str(error))

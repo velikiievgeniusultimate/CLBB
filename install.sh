@@ -117,13 +117,18 @@ fi
 clbb_stage '[7/8] Подготовка ARM64-библиотек игры / Preparing ARM64 game libraries'
 CLBB_GAME_STATE="${CLBB_STATE_ROOT:-${CLBB_INSTALL_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/clbb}/state}"
 if [ -f "$CLBB_GAME_STATE/game/base.apk" ]; then
-    CLBB_NATIVE_HELPER="${CLBB_INSTALL_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/clbb}/current/distribution/native_libs.py"
-    if [ ! -f "$CLBB_NATIVE_HELPER" ]; then
-        curl --fail --location --progress-bar --show-error --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 60 \
-            "https://raw.githubusercontent.com/$CLBB_REPO/main/distribution/native_libs.py" -o "$CLBB_TMP/native_libs.py"
-        CLBB_NATIVE_HELPER="$CLBB_TMP/native_libs.py"
+    CLBB_CURRENT="${CLBB_INSTALL_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/clbb}/current"
+    if [ -x "$CLBB_CURRENT/bin/clbb-native-libraries" ]; then
+        "$CLBB_CURRENT/bin/clbb-native-libraries" "$CLBB_GAME_STATE"
+    else
+        CLBB_NATIVE_HELPER="$CLBB_CURRENT/distribution/native_libs.py"
+        if [ ! -f "$CLBB_NATIVE_HELPER" ]; then
+            curl --fail --location --progress-bar --show-error --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 60 \
+                "https://raw.githubusercontent.com/$CLBB_REPO/main/distribution/native_libs.py" -o "$CLBB_TMP/native_libs.py"
+            CLBB_NATIVE_HELPER="$CLBB_TMP/native_libs.py"
+        fi
+        python3 "$CLBB_NATIVE_HELPER" "$CLBB_GAME_STATE"
     fi
-    python3 "$CLBB_NATIVE_HELPER" "$CLBB_GAME_STATE"
 fi
 clbb_stage '[8/8] Проверка ярлыка приложения / Checking application shortcut'
 # Current managers register and refresh the menu during --install, including on reinstall.

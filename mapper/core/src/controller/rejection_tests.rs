@@ -346,6 +346,40 @@ fn selena_early_repeat_starts_only_a_stationary_follow_while_held() {
 }
 
 #[test]
+fn obsidia_cancel_after_forbidden_ultimate_only_retires_an_unclaimed_contact() {
+    let skill = Skill { hero: 130, base: 13030, form: 13030, slot: "skill:2" };
+    let at = |ms: i64| START + ms * 1_000_000;
+    for case in ["rejected", "held", "owned", "other_reader", "still_locked", "unknown_hud", "no_initial_lock"] {
+        let locked = case != "no_initial_lock";
+        let (mut c, mut h) = setup(skill, Some(locked), 2, 0);
+        let movement = c.movementTouch_;
+        key(&mut c, &mut h, at(60), 81, true);
+        let finger = c.skillTouch_;
+        assert!(finger >= 0);
+        let mut f = frame(at(75), skill, Some(false));
+        f.ui.cancel_uv = v2(0.68, 0.39);
+        if case == "owned" { f.ui.active_slot = text(skill.slot); f.skill_id = n(13030.); }
+        c.apply_snapshot(&mut h, &f, at(75));
+        key(&mut c, &mut h, at(80), 84, true);
+        key(&mut c, &mut h, at(85), 84, false);
+        if case != "held" { key(&mut c, &mut h, at(90), 81, false); }
+        let now = at(195);
+        let mut idle = frame(now, skill, Some(case == "still_locked"));
+        idle.ui.active_slot = if case == "unknown_hud" { Default::default() } else { text("") };
+        idle.skill_id = n(0.);
+        idle.cancel_state = snapshot::CancelState {
+            ready: flag(true), coherent: flag(true), source: text("UIKeySkill.bCancelSkill"),
+            token: idle.token, hero_id: idle.hero_id, slot: text(""), cancelled: flag(false),
+            base_skill_id: n(if case == "other_reader" { 13020. } else { 13000. }),
+            sample_start_ns: n((now - 500_000) as f64), sample_end_ns: idle.time_ns,
+        };
+        c.apply_snapshot(&mut h, &idle, now);
+        assert!(h.active.contains_key(&movement), "{case}");
+        assert_eq!(h.active.contains_key(&finger), case != "rejected", "{case}");
+    }
+}
+
+#[test]
 fn cancelling_unclaimed_cyclops_ultimate_retires_only_its_finger() {
     let skill = Skill { hero: 33, base: 3330, form: 3330, slot: "skill:2" };
     let cross = Point::new(0.68, 0.39);

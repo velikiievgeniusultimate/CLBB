@@ -19,9 +19,6 @@
 !/uninstall.sh
 !/build-runtime.sh
 !/build-arm-zlib.sh
-!/prepare-runtime.py
-!/prepare-native-plugins.py
-!/prepare-system-fonts.py
 !/fetch-packages.py
 !/VERSION
 !/distribution/

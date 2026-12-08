@@ -96,16 +96,16 @@ python3 distribution/release.py status
 4. Опубликовать те же архивы. Повторная сборка между проверкой и публикацией не нужна.
 
 ```sh
-python3 distribution/release.py prepare "$HOME/.local/share/clbb-candidates/v0.1.0-alpha.8"
-python3 distribution/release.py use-local "$HOME/.local/share/clbb-candidates/v0.1.0-alpha.8"
+python3 distribution/release.py prepare "$HOME/.local/share/clbb-candidates/v0.2.0-beta.1"
+python3 distribution/release.py use-local "$HOME/.local/share/clbb-candidates/v0.2.0-beta.1"
 # После реальных проверок указать их фактический результат:
-python3 distribution/release.py accept "$HOME/.local/share/clbb-candidates/v0.1.0-alpha.8" --note "Описать проверенные экраны и управление"
-python3 distribution/release.py publish "$HOME/.local/share/clbb-candidates/v0.1.0-alpha.8" --notes /absolute/path/release-notes.md
+python3 distribution/release.py accept "$HOME/.local/share/clbb-candidates/v0.2.0-beta.1" --note "Описать проверенные экраны и управление"
+python3 distribution/release.py publish "$HOME/.local/share/clbb-candidates/v0.2.0-beta.1" --notes /absolute/path/release-notes.md
 ```
 
 `prepare` требует чистые зафиксированные исходники и совпадение сохранённых патчей
-с внешними деревьями, собирает runtime, запускает проверки, создаёт бинарный пакет,
-соответствующие исходники и `SHA256SUMS`. `candidate.json` фиксирует коммит и хеши.
+с внешними деревьями. После тестов он создаёт архив исходников и собирает из него
+бинарный пакет в пустом дереве Bubblewrap. Комплект включает `SHA256SUMS`. `candidate.json` фиксирует коммит и хеши.
 Новые пакеты содержат `REVISION` и `source_commit` в `release.json`; номер коммита
 виден в F7 и через `clbb --build-info`. Старые выпуски этих полей не имели.
 
@@ -241,3 +241,15 @@ The command above also works for alpha.8. Do not uninstall or clear data; existi
 APK/account/settings are retained. Keep the original CLBB_INSTALL_ROOT for a custom
 installation location. Alpha.8 also supports `~/.local/bin/clbb --update`; after the
 first upgrade, use the new F7 → Main update window.
+
+## Проверка сборки BETA
+
+Ярлык разработчика и штатное обновление используют один бинарный архив. В F7 видны название серии и ревизия. Первой версии CLBB BETA-1 соответствует тег `v0.2.0-beta.1`, следующей соответствует `v0.2.0-beta.2`. Установщик сравнивает теги численно.
+
+Для независимой пересборки на Arch Linux x86_64 с зависимостями из `build-from-source.sh` и Bubblewrap создайте пустой каталог результата и выполните
+
+```sh
+bash distribution/rebuild-release.sh clbb-v0.2.0-beta.1-sources.tar.gz "$PWD/result"
+```
+
+Архив содержит необходимые подмодули QEMU, эталонный исходник для дифференциального теста и патчи CLBB. При подготовке с активным профилем GCC в архив также входят счётчики компилятора с относительными именами объектов. Совместимая версия GCC использует их при пересборке. Три инструмента Java загружаются из Maven Central с проверкой SHA256. Проверка публикации сверяет извлечённый манифест с архивом и выбранной локальной сборкой.

@@ -8439,6 +8439,54 @@ index 0000000..0bbe757
 +
 +/* Borrowed, shared by views belonging to this Android app data directory. */
 +WebKitNetworkSession *atl_webview_session_for_app(const char *app_directory, GError **error);
+diff --git a/src/api-impl/android/atl/UnityHandlerReadyCompat.java b/src/api-impl/android/atl/UnityHandlerReadyCompat.java
+new file mode 100644
+index 0000000..9d3c7e6
+--- /dev/null
++++ b/src/api-impl/android/atl/UnityHandlerReadyCompat.java
+@@ -0,0 +1,42 @@
++/* SPDX-License-Identifier: MIT */
++package android.atl;
++
++import android.content.Context;
++import android.view.SurfaceHolder;
++import java.lang.reflect.Field;
++import java.lang.reflect.Modifier;
++
++/** Opt-in MLBB profile: enable the game's own handler-readiness latch.
++ * No event replay, APK patch, arbitrary sleep or assertion of handler readiness.
++ */
++public final class UnityHandlerReadyCompat {
++	private UnityHandlerReadyCompat() {}
++
++	private static boolean enabled() {
++		try {
++			return "1".equals(System.getenv("CLBB_MLBB_UNITY_HANDLER_READY"));
++		} catch (SecurityException denied) {
++			return false;
++		}
++	}
++
++	public static void beforeSurfaceCreated(Context context, SurfaceHolder.Callback callback) {
++		if (!enabled() || context == null || callback == null) return;
++		if (!"com.mobile.legends".equals(context.getPackageName())) return;
++		try {
++			Class<?> owner = callback.getClass().getEnclosingClass();
++			if (owner == null || !"com.unity3d.player.UnityPlayer".equals(owner.getName())) return;
++			Field field = owner.getDeclaredField("fixUnityMainThreadInitBug");
++			int modifiers = field.getModifiers();
++			if (field.getType() != boolean.class || !Modifier.isStatic(modifiers) || Modifier.isFinal(modifiers)) {
++				System.err.println("CLBB_MLBB_UNITY_HANDLER_READY event=unavailable reason=field_shape");
++				return;
++			}
++			field.setAccessible(true);
++			field.setBoolean(null, true);
++			System.err.println("CLBB_MLBB_UNITY_HANDLER_READY event=applied mechanism=game_latch enabled=true");
++		} catch (ReflectiveOperationException | SecurityException failure) {
++			System.err.println("CLBB_MLBB_UNITY_HANDLER_READY event=unavailable exception=" + failure.getClass().getName());
++		}
++	}
++}
 diff --git a/src/api-impl/android/media/audiofx/AcousticEchoCanceler.java b/src/api-impl/android/media/audiofx/AcousticEchoCanceler.java
 new file mode 100644
 index 0000000..587379b

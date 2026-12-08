@@ -31,6 +31,16 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def upstream_oracle():
+    if (ROOT / 'SOURCE_RELEASE').is_file():
+        oracle = (HERE / 'upstream-pauth-helper.c').read_text()
+    else:
+        oracle = run(['git', '-C', str(QEMU), 'show', PIN + ':target/arm/pauth_helper.c'])
+    if digest(oracle) != ORACLE_SHA:
+        raise ValueError('Pinned upstream oracle changed')
+    return oracle
+
+
 def function(source, name):
     match = re.search(r'^static[^\n]*\b' + name + r'\(', source, re.M)
     if not match:
@@ -81,8 +91,7 @@ def main():
     assert args.random >= 0 and args.iterations > 0 and args.repeats > 0
     artifacts = HERE / 'artifacts'
     artifacts.mkdir(exist_ok=True)
-    oracle = run(['git', '-C', str(QEMU), 'show', PIN + ':target/arm/pauth_helper.c'])
-    assert digest(oracle) == ORACLE_SHA, 'Pinned upstream oracle changed'
+    oracle = upstream_oracle()
     (artifacts / 'original-pauth_helper.c').write_text(oracle)
     generator = artifacts / 'generate'
     subprocess.run(['rustc', '--edition=2024', '-O', str(HERE / 'generate.rs'), '-o', str(generator)], check=True)

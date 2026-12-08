@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Normal CLBB entry point. Never starts or resumes a runtime before invocation.
 mod shader_cache;
+mod art_cache;
 mod diagnostics;
 mod launch_scope;
+mod release_name;
+#[cfg(target_os = "linux")]
+mod prepare;
+#[cfg(target_os = "linux")]
+mod apk_set;
 use std::{env, fs::{self, File, OpenOptions}, io, path::PathBuf};
 #[cfg(target_os = "linux")]
 use std::{os::{fd::AsRawFd, unix::process::CommandExt}, process::Command};
@@ -40,6 +46,13 @@ fn launch(failure_scope: &mut Option<launch_scope::Context>) -> io::Result<()> {
     let mut output = File::create(run.join("runtime.log"))?;
     // Imported compiled artifacts stay on disk; launch clock already started.
     use std::io::Write;
+    if env::var("CLBB_MANAGED_INSTALL").as_deref() == Ok("1") && root.join("distribution/art-key").is_file() {
+        if let Some(install) = env::var_os("CLBB_INSTALL_ROOT") {
+            if let Err(error) = art_cache::prepare(&root, std::path::Path::new(&install)) {
+                let _ = writeln!(output, "[CLBB ART] Using release-local components: {error}");
+            }
+        }
+    }
     let migration = std::time::Instant::now();
     if env::var("CLBB_MANAGED_INSTALL").as_deref()!=Ok("1") {
     match shader_cache::import(std::path::Path::new("/tmp/atl_cache/com.mobile.legends/UnityShaderCache"), &state.join("data/base.apk_/cache/com.mobile.legends")) {
@@ -138,6 +151,18 @@ fn runtime_root() -> io::Result<PathBuf> {
 }
 fn main() {
     let args:Vec<_>=env::args().skip(1).collect();
+    #[cfg(target_os = "linux")]
+    if args == ["--prepare-runtime"] {
+        let result = runtime_root().and_then(|root| {
+            let state = env::var_os("CLBB_STATE_ROOT").map(PathBuf::from).unwrap_or_else(|| root.clone());
+            prepare::run(&root, &state)
+        });
+        match result {
+            Ok(value) => println!("{value}"),
+            Err(error) => { eprintln!("CLBB: {error}"); std::process::exit(1); }
+        }
+        return;
+    }
     if matches!(args.first().map(String::as_str),Some("--diagnose"|"--show-last-error"|"--send-report")) {
         let result=(||->io::Result<()>{
             let root=runtime_root()?;let state=env::var_os("CLBB_STATE_ROOT").map(PathBuf::from).unwrap_or_else(||root.clone());
@@ -157,7 +182,11 @@ fn main() {
         println!("{}",info.unwrap_or(serde_json::Value::Null));return;
     }
     if args.first().map(String::as_str)==Some("--version") {
-        match runtime_root().and_then(|r|fs::read_to_string(r.join("VERSION"))) {Ok(v)=>print!("CLBB {}",v),Err(_)=>println!("CLBB dev")};return;
+        match runtime_root().and_then(|r|fs::read_to_string(r.join("VERSION"))) {
+            Ok(v) => { let label = release_name::display(v.trim()); if label.starts_with("CLBB ") {println!("{label}")} else {println!("CLBB {label}")} }
+            Err(_) => println!("CLBB dev"),
+        }
+        return;
     }
     if args.first().map(String::as_str)==Some("--update-window") {
         let result=runtime_root().and_then(|root|{let state=env::var_os("CLBB_STATE_ROOT").map(PathBuf::from).unwrap_or_else(||root.clone());update_window(&root,&state)});

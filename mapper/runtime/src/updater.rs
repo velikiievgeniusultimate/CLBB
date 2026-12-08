@@ -2,6 +2,8 @@
 //! User-triggered updates run outside the GTK/input thread. Activation affects
 //! the next launch; running releases and persistent game data are untouched.
 use std::{path::PathBuf, process::{Command,Stdio},io::Read, sync::{Arc,Mutex}};
+#[path = "../../../launcher/src/release_name.rs"]
+mod release_name;
 #[derive(Default)]
 struct State {busy:bool,available:bool,status:String,progress:Option<f64>,outcome:String,installed_version:String}
 pub struct Updates {state:Arc<Mutex<State>>,manager:PathBuf,managed:bool,version:String}
@@ -11,7 +13,7 @@ impl Updates {
         let mut manager=std::env::var_os("CLBB_UPDATE_MANAGER").map(PathBuf::from).unwrap_or_default();
         if !manager.is_file(){if let Some(root)=root{manager=root.join("distribution/manager/target/release/clbb-manager");}}
         let managed=std::env::var("CLBB_MANAGED_INSTALL").as_deref()==Ok("1");
-        let mut version=std::env::var("CLBB_RELEASE_VERSION").unwrap_or_else(|_|"dev".into());
+        let mut version=release_name::display(&std::env::var("CLBB_RELEASE_VERSION").unwrap_or_else(|_|"dev".into()));
         if let Ok(revision)=std::env::var("CLBB_RELEASE_REVISION") {
             if revision.len()==40 && revision.bytes().all(|c|c.is_ascii_hexdigit()) { version.push_str(&format!(" · {}",&revision[..12])); }
         }
@@ -53,10 +55,10 @@ impl Updates {
                     let value=serde_json::from_slice::<serde_json::Value>(&output.stdout);
                     match value {
                         Ok(v) if output.status.success()=>{
-                            if install {state.installed_version=v["version"].as_str().unwrap_or("").into();}
+                            if install {state.installed_version=release_name::display(v["version"].as_str().unwrap_or(""));}
                             state.outcome=if install {if v["state"]=="installed"{"installed"}else{"current"}} else if v["available"].as_bool().unwrap_or(false){"available"}else{"current"}.into();
-                            if install {state.available=false;state.status=if v["state"]=="installed"{format!("Версия {} установлена. Она включится при следующем запуске CLBB.",v["version"].as_str().unwrap_or(""))}else{"Установлена актуальная версия.".into()};}
-                            else{state.available=v["available"].as_bool().unwrap_or(false);state.status=if state.available {format!("Доступна версия {}.",v["latest"].as_str().unwrap_or(""))}else{"Установлена актуальная версия.".into()};}
+                            if install {state.available=false;state.status=if v["state"]=="installed"{format!("Версия {} установлена. Она включится при следующем запуске CLBB.",state.installed_version)}else{"Установлена актуальная версия.".into()};}
+                            else{state.available=v["available"].as_bool().unwrap_or(false);state.status=if state.available {format!("Доступна версия {}.",release_name::display(v["latest"].as_str().unwrap_or("")))}else{"Установлена актуальная версия.".into()};}
                         }
                         Ok(v)=>{state.outcome="error".into();state.status=format!("Не удалось обновить: {}",v["error"].as_str().unwrap_or("ошибка менеджера").chars().take(700).collect::<String>());},
                         Err(_)=>{state.outcome="error".into();state.status="Менеджер обновлений вернул ошибку. Текущая версия сохранена.".into();},
