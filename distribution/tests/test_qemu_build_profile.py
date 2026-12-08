@@ -26,6 +26,7 @@ class BuildProfileTests(unittest.TestCase):
             objects.mkdir(parents=True)
             (objects / 'libnb-qemu.cpp.gcda').write_bytes(b'adcg-bridge')
             with patch.object(profile, 'CACHE', root/'cache'), patch.object(profile, 'signature', return_value='gcc'), \
+                 patch.object(profile, 'ROOT', root/'checkout'), \
                  patch.object(profile, 'CORE_BUILD', root/'checkout/qemu/_build'), \
                  patch.object(profile, 'BRIDGE_BUILD', root/'checkout/builddir/libnb-qemu'):
                 target = profile.install(counts, core, bridge)

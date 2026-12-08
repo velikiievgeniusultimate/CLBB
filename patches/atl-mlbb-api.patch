@@ -568,7 +568,7 @@ index fc12333..52f029e 100644
 +
 +GtkStack *activity_stack(void);
 diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/android_app_Dialog.c
-index 3eb505c..3e5cf81 100644
+index 3eb505c..186d067 100644
 --- a/src/api-impl-jni/app/android_app_Dialog.c
 +++ b/src/api-impl-jni/app/android_app_Dialog.c
 @@ -1,5 +1,8 @@
@@ -580,7 +580,7 @@ index 3eb505c..3e5cf81 100644
  
  #include "../defines.h"
  #include "../util.h"
-@@ -8,9 +11,701 @@
+@@ -8,9 +11,717 @@
  /* main app window */
  extern GtkWindow *window;
  
@@ -615,17 +615,25 @@ index 3eb505c..3e5cf81 100644
 +		g_object_set_data(G_OBJECT(owner), "atl-text-dialog", NULL);
 +}
 +
-+static gboolean is_unity_dialog(JNIEnv *env, jobject dialog)
++static void classify_dialog(JNIEnv *env, jobject dialog, GtkWindow *handle)
 +{
 +	jclass type = (*env)->GetObjectClass(env, dialog);
 +	jstring name = J__Class__getName(env, type);
 +	const char *utf8 = name ? (*env)->GetStringUTFChars(env, name, NULL) : NULL;
-+	gboolean unity = utf8 && g_str_has_prefix(utf8, "com.unity3d.player.");
++	if (utf8 && g_str_has_prefix(utf8, "com.unity3d.player.")) {
++		g_object_set_data(G_OBJECT(handle), "atl-unity-dialog", GINT_TO_POINTER(1));
++		g_signal_connect(handle, "unmap", G_CALLBACK(text_dialog_unmap), NULL);
++	} else if (g_strcmp0(utf8, "com.moonton.Accountkit.KitWebDialog") == 0 &&
++	           window && GTK_IS_OVERLAY(gtk_window_get_child(window))) {
++		/* Android Window APIs retain their handle. Its content is presented in
++		 * the game overlay; this dialog never needs a second desktop surface. */
++		GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
++		g_object_set_data_full(G_OBJECT(handle), "atl-account-page", g_object_ref_sink(page), g_object_unref);
++	}
 +	if (utf8)
 +		(*env)->ReleaseStringUTFChars(env, name, utf8);
 +	(*env)->DeleteLocalRef(env, name);
 +	(*env)->DeleteLocalRef(env, type);
-+	return unity;
 +}
 +
 +static gboolean cancel_text_dialog(GtkWindow *dialog)
@@ -681,7 +689,7 @@ index 3eb505c..3e5cf81 100644
 +gboolean atl_text_input_active(GtkWindow *owner)
 +{
 +	GtkWidget *dialog = g_object_get_data(G_OBJECT(owner), "atl-text-dialog");
-+	if (atl_chat_active(owner) || (dialog && gtk_widget_get_mapped(dialog)))
++	if (g_object_get_data(G_OBJECT(owner), "atl-account-pages") || atl_chat_active(owner) || (dialog && gtk_widget_get_mapped(dialog)))
 +		return TRUE;
 +	GtkWidget *focus = gtk_window_get_focus(owner);
 +	return GTK_IS_EDITABLE(focus) && gtk_widget_get_mapped(focus) &&
@@ -1254,7 +1262,8 @@ index 3eb505c..3e5cf81 100644
 + * Reuse the launcher's viewport so large logical displays fit the desktop. */
 +static void set_dialog_content(JNIEnv *env, GtkWindow *dialog, GtkWidget *content)
 +{
-+	GtkWidget *old = gtk_window_get_child(dialog);
++	GtkWidget *page = g_object_get_data(G_OBJECT(dialog), "atl-account-page");
++	GtkWidget *old = page ? gtk_widget_get_first_child(page) : gtk_window_get_child(dialog);
 +	if (content == old || (old && gtk_widget_get_parent(content) == old))
 +		return;
 +	GtkWidget *(*viewport_new)(GtkWidget *, int, int) =
@@ -1272,7 +1281,14 @@ index 3eb505c..3e5cf81 100644
 +	(*env)->DeleteLocalRef(env, display);
 +	if (viewport_new && width > 0 && width <= 16384 && height > 0 && height <= 16384)
 +		content = viewport_new(content, width, height);
-+	gtk_window_set_child(dialog, content);
++	if (page) {
++		if (old) gtk_box_remove(GTK_BOX(page), old);
++		gtk_widget_set_hexpand(content, TRUE);
++		gtk_widget_set_vexpand(content, TRUE);
++		gtk_box_append(GTK_BOX(page), content);
++	} else {
++		gtk_window_set_child(dialog, content);
++	}
 +}
 +
  static gboolean on_close_request(GtkWidget *dialog, jobject jobj)
@@ -1283,7 +1299,7 @@ index 3eb505c..3e5cf81 100644
  	JNIEnv *env = get_jni_env();
  	J__DialogInterface__dismiss(env, jobj);
  	return FALSE;
-@@ -27,6 +722,8 @@ static gboolean on_touch_outside(GtkEventControllerLegacy *controller, GdkEvent
+@@ -27,6 +738,8 @@ static gboolean on_touch_outside(GtkEventControllerLegacy *controller, GdkEvent
  {
  	GdkEventType event_type = gdk_event_get_event_type(event);
  	if ((event_type == GDK_BUTTON_PRESS || event_type == GDK_TOUCH_BEGIN) && gtk_widget_get_visible(GTK_WIDGET(outside->dialog))) {
@@ -1292,16 +1308,13 @@ index 3eb505c..3e5cf81 100644
  		JNIEnv *env = get_jni_env();
  		jmethodID dismiss = _METHOD(_CLASS(outside->jobj), "dismiss", "()V");
  		(*env)->CallVoidMethod(env, outside->jobj, dismiss);
-@@ -56,8 +753,15 @@ JNIEXPORT jlong JNICALL Java_android_app_Dialog_nativeInit(JNIEnv *env, jobject
+@@ -56,8 +769,12 @@ JNIEXPORT jlong JNICALL Java_android_app_Dialog_nativeInit(JNIEnv *env, jobject
  	GtkWidget *decor_view = GTK_WIDGET(_PTR(decor_view_ptr));
  	GtkWidget *dialog = gtk_window_new();
  	gtk_window_set_transient_for(GTK_WINDOW(dialog), window);
 -	gtk_window_set_child(GTK_WINDOW(dialog), gtk_widget_get_parent(decor_view));
 -	g_signal_connect(GTK_WINDOW(dialog), "close-request", G_CALLBACK(on_close_request), _REF(this));
-+	if (is_unity_dialog(env, this)) {
-+		g_object_set_data(G_OBJECT(dialog), "atl-unity-dialog", GINT_TO_POINTER(1));
-+		g_signal_connect(dialog, "unmap", G_CALLBACK(text_dialog_unmap), NULL);
-+	}
++	classify_dialog(env, this, GTK_WINDOW(dialog));
 +	set_dialog_content(env, GTK_WINDOW(dialog), gtk_widget_get_parent(decor_view));
 +	gtk_window_set_default_size(GTK_WINDOW(dialog), 960, 540);
 +	jobject peer = _REF(this);
@@ -1310,17 +1323,66 @@ index 3eb505c..3e5cf81 100644
  	return _INTPTR(g_object_ref(dialog));
  }
  
-@@ -74,26 +778,43 @@ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetContentView(JNIEnv *env,
+@@ -74,26 +791,98 @@ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetContentView(JNIEnv *env,
  	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
  	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
  
 -	gtk_window_set_child(dialog, gtk_widget_get_parent(widget));
 +	set_dialog_content(env, dialog, gtk_widget_get_parent(widget));
++}
++
++/* Keep the real WebKit widget, session and Android callbacks intact. */
++static void free_focus_ref(gpointer ref)
++{
++	g_weak_ref_clear(ref);
++	g_free(ref);
++}
++
++static void show_account_page(GtkWindow *owner, GtkWidget *page)
++{
++	if (gtk_widget_get_parent(page)) return;
++	GtkWidget *overlay = gtk_window_get_child(owner);
++	if (!GTK_IS_OVERLAY(overlay)) return;
++	GtkWidget *game = gtk_overlay_get_child(GTK_OVERLAY(overlay));
++	int pages = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(owner), "atl-account-pages"));
++	if (pages == 0) {
++		GWeakRef *focus = g_new0(GWeakRef, 1);
++		g_weak_ref_init(focus, gtk_window_get_focus(owner));
++		g_object_set_data_full(G_OBJECT(owner), "atl-before-account-focus", focus, free_focus_ref);
++		g_object_set_data(G_OBJECT(owner), "atl-before-account-sensitive", GINT_TO_POINTER(gtk_widget_get_sensitive(game)));
++		gtk_widget_set_sensitive(game, FALSE);
++	}
++	g_object_set_data(G_OBJECT(owner), "atl-account-pages", GINT_TO_POINTER(pages + 1));
++	gtk_overlay_add_overlay(GTK_OVERLAY(overlay), page);
++	gtk_widget_child_focus(page, GTK_DIR_TAB_FORWARD);
++}
++
++static void hide_account_page(GtkWindow *owner, GtkWidget *page)
++{
++	GtkWidget *overlay = gtk_widget_get_parent(page);
++	if (!GTK_IS_OVERLAY(overlay)) return;
++	gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), page);
++	int pages = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(owner), "atl-account-pages")) - 1;
++	g_object_set_data(G_OBJECT(owner), "atl-account-pages", GINT_TO_POINTER(pages));
++	if (pages == 0) {
++		gboolean sensitive = GPOINTER_TO_INT(g_object_steal_data(G_OBJECT(owner), "atl-before-account-sensitive"));
++		gtk_widget_set_sensitive(gtk_overlay_get_child(GTK_OVERLAY(overlay)), sensitive);
++		GWeakRef *previous = g_object_steal_data(G_OBJECT(owner), "atl-before-account-focus");
++		GtkWidget *focus = g_weak_ref_get(previous);
++		if (focus && gtk_widget_get_mapped(focus)) gtk_widget_grab_focus(focus);
++		g_clear_object(&focus);
++		free_focus_ref(previous);
++	}
  }
  
  JNIEXPORT void JNICALL Java_android_app_Dialog_nativeShow(JNIEnv *env, jobject this, jlong ptr)
  {
  	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
++	GtkWidget *page = g_object_get_data(G_OBJECT(dialog), "atl-account-page");
++	if (page && GTK_IS_OVERLAY(gtk_window_get_child(window))) {
++		show_account_page(window, page);
++		return;
++	}
 +	if (attach_inline_chat(dialog))
 +		return;
 +	GtkWidget *editor = text_dialog_prepare(dialog);
@@ -1334,6 +1396,11 @@ index 3eb505c..3e5cf81 100644
  	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
  	remove_touch_outside(dialog);
 -	gtk_window_close(dialog);
++	GtkWidget *page = g_object_get_data(G_OBJECT(dialog), "atl-account-page");
++	if (page) {
++		hide_account_page(window, page);
++		return;
++	}
 +	GtkWindow *owner = gtk_window_get_transient_for(dialog);
 +	InlineChat *chat = inline_chat(owner);
 +	if (chat && chat->dialog == dialog) {
@@ -1353,7 +1420,8 @@ index 3eb505c..3e5cf81 100644
  	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
 -	return gtk_widget_is_visible(GTK_WIDGET(dialog));
 +	InlineChat *chat = inline_chat(gtk_window_get_transient_for(dialog));
-+	return (chat && chat->dialog == dialog) || gtk_widget_get_visible(GTK_WIDGET(dialog));
++	GtkWidget *page = g_object_get_data(G_OBJECT(dialog), "atl-account-page");
++	return (page && gtk_widget_get_mapped(page)) || (chat && chat->dialog == dialog) || gtk_widget_get_visible(GTK_WIDGET(dialog));
  }
  
  JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetCanceledOnTouchOutside(JNIEnv *env, jobject this, jlong ptr, jboolean cancel)
@@ -5140,10 +5208,10 @@ index d80a778..191f412 100644
  		private boolean held;
  		private boolean refCounted = true;
 diff --git a/src/api-impl/android/os/Process.java b/src/api-impl/android/os/Process.java
-index 24b9ace..423fb37 100644
+index 24b9ace..280cf54 100644
 --- a/src/api-impl/android/os/Process.java
 +++ b/src/api-impl/android/os/Process.java
-@@ -677,9 +677,21 @@ public class Process {
+@@ -677,9 +677,26 @@ public class Process {
  	 * sharing a common UID will also be able to kill each
  	 * other's processes.
  	 */
@@ -5157,6 +5225,11 @@ index 24b9ace..423fb37 100644
  	public static final void killProcess(int pid) {
  		if (pid == Process.myPid()) {
  			System.out.println("the app called killProcess on itself");
++			// The desktop supervisor owns the profile and can relaunch it even
++			// when the game skips its launcher intent (login or language switch).
++			if ("1".equals(System.getenv("CLBB_SUPERVISED_RESTART"))) {
++				System.exit(75);
++			}
 +			long age = SystemClock.uptimeMillis() - atlRestartRequestedAt;
 +			if (atlRestartRequestedAt >= 0 && age >= 0 && age <= 5000) {
 +				atlRestartRequestedAt = -1;

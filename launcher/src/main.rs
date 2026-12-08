@@ -16,18 +16,25 @@ use std::{env, fs::{self, File, OpenOptions}, io, path::PathBuf};
 use std::{os::{fd::AsRawFd, unix::process::CommandExt}, process::Command};
 
 #[cfg(target_os = "linux")]
-fn launch(failure_scope: &mut Option<launch_scope::Context>, allow_install_restart: bool) -> io::Result<()> {
+fn monotonic_ns() -> io::Result<u64> {
     #[repr(C)]
     struct Timespec { seconds: i64, nanoseconds: i64 }
     unsafe extern "C" {
         fn clock_gettime(clock: i32, value: *mut Timespec) -> i32;
-        fn flock(fd: i32, operation: i32) -> i32;
-        fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
     }
     // Clock starts before filesystem, environment setup, shell helpers or runtime.
     let mut timestamp = Timespec { seconds: 0, nanoseconds: 0 };
     if unsafe { clock_gettime(1, &mut timestamp) } != 0 { return Err(io::Error::last_os_error()); }
-    let start_ns = timestamp.seconds as u64 * 1_000_000_000 + timestamp.nanoseconds as u64;
+    Ok(timestamp.seconds as u64 * 1_000_000_000 + timestamp.nanoseconds as u64)
+}
+
+#[cfg(target_os = "linux")]
+enum RuntimeExit { Closed, Update, Restart }
+
+#[cfg(target_os = "linux")]
+fn launch(failure_scope: &mut Option<launch_scope::Context>) -> io::Result<()> {
+    unsafe extern "C" { fn flock(fd: i32, operation: i32) -> i32; }
+    let mut start_ns = monotonic_ns()?;
     let root = runtime_root()?;
     let state = env::var_os("CLBB_STATE_ROOT").map(PathBuf::from).unwrap_or_else(||root.clone());
     if !state.join("game/base.apk").is_file() {
@@ -42,8 +49,37 @@ fn launch(failure_scope: &mut Option<launch_scope::Context>, allow_install_resta
     if unsafe { flock(lock.as_raw_fd(), 2 | 4) } != 0 {
         return Err(io::Error::new(io::ErrorKind::AlreadyExists, "CLBB is already running"));
     }
-    // Keep an owning parent so the CLOEXEC lock remains held for the whole child
-    // lifetime. A lock accidentally released at exec would admit duplicate games.
+    let mut restarts = std::collections::VecDeque::new();
+    loop {
+        match run_once(&root, &state, &logs, start_ns, failure_scope)? {
+            RuntimeExit::Closed => return Ok(()),
+            RuntimeExit::Update => {
+                drop(lock);
+                return update_window(&root, &state);
+            }
+            RuntimeExit::Restart => {
+                start_ns = monotonic_ns()?;
+                if !allow_restart(&mut restarts, start_ns) {
+                    return Err(io::Error::other("Игра запросила слишком много перезапусков за минуту"));
+                }
+            }
+        }
+    }
+}
+
+fn allow_restart(recent: &mut std::collections::VecDeque<u64>, now: u64) -> bool {
+    while recent.front().is_some_and(|&last| now.saturating_sub(last) >= 60_000_000_000) {
+        recent.pop_front();
+    }
+    if recent.len() >= 5 { return false; }
+    recent.push_back(now);
+    true
+}
+
+#[cfg(target_os = "linux")]
+fn run_once(root: &std::path::Path, state: &std::path::Path, logs: &std::path::Path,
+            start_ns: u64, failure_scope: &mut Option<launch_scope::Context>) -> io::Result<RuntimeExit> {
+    unsafe extern "C" { fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32; }
     let run = logs.join(format!("qemu-launch-{}-{}", start_ns, std::process::id()));
     fs::create_dir(&run)?;
     let mut output = File::create(run.join("runtime.log"))?;
@@ -65,7 +101,7 @@ fn launch(failure_scope: &mut Option<launch_scope::Context>, allow_install_resta
     }
     let mut command = Command::new(root.join("run-mlbb.sh"));
     // Guest crash dumps and relative diagnostics belong to this launch.
-    command.current_dir(&run).args(env::args_os().skip(1)).env("GDK_BACKEND", "x11").env("CLBB_NATIVE_LOCK_HELD","1");
+    command.current_dir(&run).args(env::args_os().skip(1)).env("GDK_BACKEND", "x11").env("CLBB_NATIVE_LOCK_HELD","1").env("CLBB_SUPERVISED_RESTART", "1");
     if env::var_os("DISPLAY").is_none() { return Err(io::Error::other("X11 or XWayland DISPLAY is required")); }
     for (name, _) in env::vars_os() {
         let text = name.to_string_lossy();
@@ -106,30 +142,21 @@ fn launch(failure_scope: &mut Option<launch_scope::Context>, allow_install_resta
     println!("{{\"runtime_pid\":{pid},\"backend\":\"qemu\",\"start_monotonic_ns\":{start_ns}}}");
     let status = child.wait()?;
     use std::os::unix::process::ExitStatusExt;
+    let restart_requested = status.code() == Some(75);
     fs::write(run.join("exit.json"), serde_json::to_vec(&serde_json::json!({
-        "success":status.success(),"code":status.code(),"signal":status.signal(),"core_dumped":status.core_dumped(),
+        "success":status.success() || restart_requested,"restart_requested":restart_requested,
+        "code":status.code(),"signal":status.signal(),"core_dumped":status.core_dumped(),
         "pid":pid,"launcher_pid":std::process::id(),"start_monotonic_ns":start_ns,
         "finished_unix_ns":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as u64,
     }))?)?;
-    drop(lock);
+    // Process.killProcess(myPid()) uses this exit status only when supervised.
+    // Avoid loading a potentially large runtime log on a requested restart.
+    if restart_requested { return Ok(RuntimeExit::Restart); }
     let runtime_log=fs::read_to_string(run.join("runtime.log")).unwrap_or_default();
-    if wants_update_window(status.success(),&runtime_log) {
-        return update_window(&root,&state);
-    }
-    if allow_install_restart && fresh_game_restart(status.success(), &runtime_log) {
-        return launch(failure_scope, false);
-    }
+    if wants_update_window(status.success(), &runtime_log) { return Ok(RuntimeExit::Update); }
     let desktop_close=runtime_log.contains("[CLBB_EXIT] desktop_close");
-    if status.success() && (lifetime.elapsed().as_secs()>=3||desktop_close){Ok(())}
+    if status.success() && (lifetime.elapsed().as_secs()>=3||desktop_close){Ok(RuntimeExit::Closed)}
     else {Err(io::Error::other(format!("CLBB runtime exited: {status}; elapsed={:.2}s",lifetime.elapsed().as_secs_f64())))}
-}
-
-fn fresh_game_restart(success: bool, log: &str) -> bool {
-    if !success || log.contains("[CLBB_EXIT]") { return false; }
-    log.rsplit_once("Extract Succeeded")
-        .and_then(|(_, tail)| tail.split_once("startActivity called"))
-        .and_then(|(_, tail)| tail.split_once("the app called killProcess on itself"))
-        .is_some_and(|(_, tail)| tail.contains("System.exit called, status: 0"))
 }
 
 fn wants_update_window(success:bool,log:&str)->bool {
@@ -137,13 +164,12 @@ fn wants_update_window(success:bool,log:&str)->bool {
 }
 #[cfg(test)]mod update_handoff_tests {
     #[test]
-    fn only_a_completed_first_install_self_restart_is_relaunched() {
-        let log = "Extract Succeeded\nstartActivity called\nthe app called killProcess on itself\nSystem.exit called, status: 0";
-        assert!(super::fresh_game_restart(true, log));
-        assert!(!super::fresh_game_restart(false, log));
-        assert!(!super::fresh_game_restart(true, &format!("{log}\n[CLBB_EXIT] desktop_close")));
-        assert!(!super::fresh_game_restart(true, "Extract Succeeded\nSystem.exit called, status: 0"));
-        assert!(!super::fresh_game_restart(true, "startActivity called\nSystem.exit called, status: 0"));
+    fn repeated_requests_are_bounded_but_a_later_login_can_restart() {
+        let mut history = std::collections::VecDeque::new();
+        for n in 0..5 { assert!(super::allow_restart(&mut history, n)); }
+        assert!(!super::allow_restart(&mut history, 5));
+        assert!(super::allow_restart(&mut history, 60_000_000_000));
+        assert!(!super::allow_restart(&mut history, 60_000_000_000));
     }
     #[test]fn only_successful_explicit_handoff_opens_updater(){
         assert!(super::wants_update_window(true,"runtime ready\n[CLBB_EXIT] update_requested\n"));
@@ -243,7 +269,7 @@ fn main() {
     }
     let mut failure_scope=None;
     #[cfg(target_os = "linux")]
-    let result = launch(&mut failure_scope, true);
+    let result = launch(&mut failure_scope);
     #[cfg(not(target_os = "linux"))]
     let result: io::Result<()> = Err(io::Error::new(io::ErrorKind::Unsupported, "This runtime is currently available for Linux"));
     if let Err(error) = result {
