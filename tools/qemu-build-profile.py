@@ -158,13 +158,17 @@ def selected():
             print('Incomplete local GCC profile, using ordinary QEMU optimization', file=sys.stderr)
 
 
+def locate():
+    profile = selected()
+    if profile:
+        print(profile)
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['locate']:
         # The optional profile is local to a compiler, worktree and source revision.
         try:
-            profile = selected()
-            if profile:
-                print(profile)
+            locate()
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f'Using ordinary QEMU optimization: {error}', file=sys.stderr)
     elif len(sys.argv) == 3 and sys.argv[1] == 'export':
